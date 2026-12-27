@@ -147,6 +147,7 @@ window.__ModuleLoader__.load({
         archFolded: ' 单已归档 · 点开展开', archUnfold: '◂ 收起归档',
         peek: '详情 ▸', delCardTitle: '删掉这一单', delCard: '删除', delCardDone: '删掉了——后悔还来得及', undo: '撤销',
         searchPh: '搜单子——标题、类型、路径都行',
+        stallSuffix: ' 天没动',
         // 示例单子（首次打开时的演示数据）
         seed: [
           { goal: '每天自动把周报模板填好，替代手敲复制粘贴', type: 'python脚本', path: 'scripts/weekly-report.py',
@@ -205,6 +206,7 @@ window.__ModuleLoader__.load({
         archFolded: ' archived — click to expand', archUnfold: '◂ Fold away',
         peek: 'Details ▸', delCardTitle: 'Delete this card', delCard: 'Delete', delCardDone: 'Deleted — undo while it lasts', undo: 'Undo',
         searchPh: 'Search cards — title, type, or path',
+        stallSuffix: 'd stalled',
         seed: [
           { goal: 'Fill the weekly report template automatically every day', type: 'Python script', path: 'scripts/weekly-report.py',
             input: 'Template path and this week\'s work log (txt or CLI args).', output: 'Filled report file with a date suffix, same directory.',
@@ -224,7 +226,7 @@ window.__ModuleLoader__.load({
       const d = '2026-12-26';
       return { items: cfg.seed.map((s, i) => ({
         id: 's' + (i + 1), goal: s.goal, type: s.type, path: s.path,
-        station: cfg.stations[0].key, date: d,
+        station: cfg.stations[0].key, date: d, since: new Date().toISOString(),
         input: s.input, output: s.output, accept: s.accept, edge: s.edge,
         questions: [], checks: {}, done: false, demo: true,
       })), logs: [] };
@@ -234,9 +236,14 @@ window.__ModuleLoader__.load({
         const raw = localStorage.getItem('pipeline-panel-data');
         if (raw) {
           const d = JSON.parse(raw);
-          // 历史数据归一化：停在最后一站的卡 done 必为 true（旧版拖拽路径会漏置）
+          // 历史数据归一化：停在最后一站的卡 done 必为 true（旧版拖拽路径会漏置）；
+          // 旧卡没有 since（进站时间），拿 date 兜底，停滞计时才有起点
           const lastKey = cfg.stations[cfg.stations.length - 1].key;
-          d.items = (d.items || []).map(x => (x.station === lastKey ? Object.assign(x, { done: true }) : x));
+          d.items = (d.items || []).map(x => {
+            if (x.station === lastKey) x.done = true;
+            if (!x.since) x.since = new Date(x.date ? x.date + 'T00:00:00' : Date.now()).toISOString();
+            return x;
+          });
           return d;
         }
         return null; // 首次打开：交给用户选示例还是空白
@@ -259,8 +266,12 @@ window.__ModuleLoader__.load({
             total: data.items.length,
             done: data.items.filter(x => x.done).length,
             byStation,
+            // 停滞统计：done 不计；stalledMaxDays 让 Agent 一眼读出堵在哪
+            stalled: data.items.filter(x => !x.done && Math.floor((Date.now() - new Date(x.since || x.date || Date.now())) / 864e5) >= 3).length,
+            stalledMaxDays: data.items.reduce((m, x) => x.done ? m : Math.max(m, Math.floor((Date.now() - new Date(x.since || x.date || Date.now())) / 864e5)), 0),
             items: data.items.map(x => ({
               goal: x.goal, type: x.type, station: x.station, date: x.date,
+              since: x.since || '',
               done: !!x.done, demo: !!x.demo, path: x.path || '',
               acceptance: x.accept || [],
               acceptanceDone: Object.keys(x.acceptDone || {}).filter(k => x.acceptDone[k]).map(Number),
@@ -293,6 +304,7 @@ window.__ModuleLoader__.load({
       }
       it.station = target.key;
       if (isFinal) it.done = true;
+      it.since = new Date().toISOString(); // 进站时间：停滞提醒按它算
       setData({ ...data, items: [...data.items] });
       if (!viaDrop) toast(t.pushTitle + target.name + t.pushedSuffix);
     }
@@ -352,8 +364,15 @@ window.__ModuleLoader__.load({
 .pp-header small { color: var(--dsw-alias-label-primary, #1f2937); font-weight: normal; margin-left: 8px; -webkit-text-fill-color: var(--dsw-alias-label-primary, #1f2937);  opacity: .78; }
 .pp-banner { background: linear-gradient(120deg, rgba(79,142,247,.14), rgba(139,92,246,.10)); border: 1px solid rgba(79,142,247,.4); border-radius: 10px; padding: 10px 16px; max-width: 1200px; margin: 10px auto 0; font-size: 13px; display: flex; gap: 10px; align-items: center; animation: pp-fade-up .3s cubic-bezier(.22,1,.36,1) backwards; }
 .pp-banner b.pp-b { color: #4f8ef7; }
-.pp-board { display: flex; gap: 12px; padding: 14px 20px; }
-.pp-col { flex: 1; min-width: 0; background: var(--dsw-alias-bg-layer-2, rgba(127,127,127,.06)); border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.2)); border-radius: 14px; padding: 10px; transition: border-color .15s; }
+.pp-board { display: flex; gap: 12px; padding: 14px 20px; overflow-x: auto; }
+.pp-col { flex: 1 0 172px; min-width: 172px; background: var(--dsw-alias-bg-layer-2, rgba(127,127,127,.06)); border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.2)); border-radius: 14px; padding: 10px; transition: border-color .15s; }
+.pp-stall { color: #d97706; font-size: 11px; font-weight: bold; white-space: nowrap; }
+.pp-stall.hot { color: #dc2626; }
+@media (max-width: 720px) {
+  .pp-board { padding: 10px 12px; }
+  .pp-header { padding: 14px 12px 0; flex-wrap: wrap; }
+  .pp-wrap { padding: 12px 12px 60px; }
+}
 .pp-col.dragover { border-color: #4f8ef7; background: rgba(79,142,247,.10); transition: border-color .2s ease, background-color .2s ease; }
 .pp-col-head { font-weight: bold; display: flex; align-items: center; gap: 6px; font-size: 14px; }
 .pp-no { width: 18px; height: 18px; border-radius: 50%; color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
@@ -540,6 +559,7 @@ window.__ModuleLoader__.load({
     // KCard / Col 提到 Board 外：组件类型每次渲染重建会让 React 卸载重挂整棵子树，拖拽状态也会丢
     function KCard({ it, openDetail, t, cfg }) {
       const pct = checkPct(it, cfg);
+      const stall = it.done ? 0 : Math.floor((Date.now() - new Date(it.since || it.date || Date.now())) / 864e5);
       return h('div', {
         className: 'pp-kcard', draggable: true,
         onDragStart: e => e.dataTransfer.setData('text/plain', it.id),
@@ -547,7 +567,8 @@ window.__ModuleLoader__.load({
       }, [
         h('div', { className: 't' }, h('span', { className: 'peek' }, t.peek), it.goal),
         h('div', { className: 'm' }, h('span', { className: 'pp-tag' }, it.type),
-          it.demo ? h('span', { className: 'pp-demo-tag' }, t.demoTag) : null, it.date || ''),
+          it.demo ? h('span', { className: 'pp-demo-tag' }, t.demoTag) : null, it.date || '',
+          stall >= 3 ? h('span', { className: 'pp-stall' + (stall >= 7 ? ' hot' : '') }, stall + t.stallSuffix) : null),
         h('div', { className: 'pp-bar', style: { display: 'block', marginBottom: 0 } }, h('i', { style: { width: pct + '%' } })),
       ]);
     }
@@ -726,6 +747,7 @@ window.__ModuleLoader__.load({
           id: 'i' + Date.now(), goal: f.goal.trim(), type: f.type,
           path: f.path.trim(), station: cfg.stations[0].key,
           date: new Date().toISOString().slice(0, 10),
+          since: new Date().toISOString(),
           input: f.input.trim(), output: f.output.trim(),
           accept, edge: f.edge.trim(), questions: [], checks: {}, done: false,
         });
@@ -853,9 +875,12 @@ window.__ModuleLoader__.load({
             const obj = JSON.parse(r.result);
             if (!Array.isArray(obj.items)) throw new Error(t.importMissing);
             if (!window.confirm(t.importConfirm)) { ev.target.value = ''; return; }
+            // 导入后悔药：覆盖前把当前数据存进备份槽，toast 里给 5 秒撤销
+            const backup = JSON.parse(JSON.stringify(data));
+            try { localStorage.setItem('pipeline-panel-backup', JSON.stringify(backup)); } catch (e) {}
             setData(obj);
             setDrawerId(null);
-            toast(t.imported + obj.items.length + t.importedSuffix);
+            toast(t.imported + obj.items.length + t.importedSuffix, () => setData(backup));
           } catch (e) { toast(t.importBad); }
           ev.target.value = '';
         };
