@@ -271,9 +271,10 @@ function applyOp(state, op) {
   // 模板沉淀：把提炼出的检查项写进某类型的自检清单（与内置 CONFIG 合并生效）
   if (kind === 'setTemplate') {
     const tp = String(op.type || '').trim().slice(0, 40);
-    if (!tp || !Array.isArray(op.items)) return { ok: false, error: 'setTemplate needs type and items' };
+    const arr = Array.isArray(op.checks) ? op.checks : op.items;
+    if (!tp || !Array.isArray(arr)) return { ok: false, error: 'setTemplate needs type and checks/items' };
     state.templates = state.templates || {};
-    state.templates[tp] = op.items.map(x => String(x).trim().slice(0, 200)).filter(Boolean).slice(0, 20);
+    state.templates[tp] = arr.map(x => String(x).trim().slice(0, 200)).filter(Boolean).slice(0, 20);
     return { ok: true };
   }
 
