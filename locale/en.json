@@ -1,0 +1,7 @@
+{
+  "plugin": {
+    "name": "Pipeline Board",
+    "description": "Five-station build pipeline for AI work: intake, draft, verify, revise, ship; stations and checklists are configurable. Opens from the sidebar.",
+    "panelLabel": "Pipeline Board"
+  }
+}

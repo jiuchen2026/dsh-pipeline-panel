@@ -1,0 +1,40 @@
+{
+  "name": "dsh-pipeline-panel",
+  "version": "2.0.0",
+  "description": "五站流水线看板：需求、雏形、自测、修改、归档；站点与自检清单可配置。A five-station pipeline kanban panel for DeepSeek Harness.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "kanban",
+    "pipeline",
+    "sidebar"
+  ],
+  "author": "jiuchen2026",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/jiuchen2026/dsh-pipeline-panel.git" },
+  "bugs": { "url": "https://github.com/jiuchen2026/dsh-pipeline-panel/issues" },
+  "homepage": "https://github.com/jiuchen2026/dsh-pipeline-panel#readme",
+  "engines": {
+    "node": ">=20",
+    "dsh": "^0.3.0-rc.1"
+  },
+  "type": "module",
+  "main": "./index.js",
+  "icon": "./icon.svg",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "docs", "icon.svg"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+    }
+  }
+}
