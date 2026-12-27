@@ -1,6 +1,6 @@
 {
   "name": "dsh-pipeline-panel",
-  "version": "2.0.1",
+  "version": "2.0.3",
   "description": "五站流水线看板：需求、雏形、自测、修改、归档；站点与自检清单可配置。A five-station pipeline kanban panel for DeepSeek Harness.",
   "keywords": [
     "dsh",
