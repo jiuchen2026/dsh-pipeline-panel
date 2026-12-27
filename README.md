@@ -78,6 +78,23 @@ If you are an AI assistant whose user mentions this board (「流水线看板 / 
 - The user drives the board in the panel UI (new cards, dragging, ticking); ask them to move or edit cards there — the snapshot updates the moment they do. / 卡片的增删改拖由用户在面板里操作，快照随之更新。
 - A card stuck before the last station usually means unticked acceptance items — list the unticked ones from `acceptance` / `acceptanceDone` to help. / 卡卡在最后一站之前，多半是验收项没勾完——对照两个字段列出未勾项帮它。
 
+### AI write-back / AI 写板（file tools）
+
+You can also drive the board directly — no user action needed. Write a JSON file to `~/.dsh/storages/pipeline-panel.ops.json` with your file tools; the host scans it every ~2s, applies the ops (optimistic-lock on `rev`), deletes the file, and writes per-op results to `pipeline-panel.ops-result.json` (check `applied` and each `ok`). The panel picks up the new state within ~5s. / 你也可以直接写板：用文件工具把 JSON 指令写到上述 ops 文件，宿主约 2 秒扫描应用（按 `rev` 乐观锁防并发）、随后删文件，并把逐条结果写进 `ops-result.json`（看 `applied` 与每条 `ok`）；面板约 5 秒内自动同步。
+
+```json
+{"ops":[
+  {"op":"addCard","goal":"…","type":"…","path":"…","input":"…","output":"…","accept":["…","…"]},
+  {"op":"note","id":"<card id>","text":"…"},
+  {"op":"pushCard","id":"<card id>"},
+  {"op":"tickAccept","id":"<card id>","index":0},
+  {"op":"updateCard","id":"<card id>","goal":"…"},
+  {"op":"delCard","id":"<card id>"}
+]}
+```
+
+Ops: `addCard` (returns `newId`; requires `goal`, station defaults to the first), `pushCard` (advance one station; the last station enforces the acceptance gate — unticked items reject the push), `tickAccept`, `setAccept`, `updateCard` (edits `goal`/`type`/`path`/`input`/`output`/`edge`), `note` (appends `{at, text}`), `delCard`. Batch several ops in one file; they apply in order and a bad op fails alone (`results[].ok`). / 各 op 语义如上：`pushCard` 推进一站，最后一站有证据门——验收没勾完会被拒；多条 op 一次批量下，按序应用，单条失败不影响其余。
+
 ## Publishing notes / 发布说明
 
 This plugin is listed on the community index [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) and installable from npm as [`dsh-pipeline-panel`](https://www.npmjs.com/package/dsh-pipeline-panel). / 本插件已收录于社区索引 awesome-dsh-plugin，npm 包名 `dsh-pipeline-panel`。
