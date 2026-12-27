@@ -13,8 +13,7 @@ window.__ModuleLoader__.load({
      * - assistantName：简报页文案里 AI 的称呼。
      * ================================================================ */
     const CONFIG_ZH = {
-      assistantName: '助手',
-      stations: [
+      assistantName: '助手',      stations: [
         { key: 'req', name: '需求站', color: '#3b82f6', hint: '把想法填成规格表——点右上「＋ 新需求单」从这里开始', userHint: '在把需求捶成规格表' },
         { key: 'draft', name: '雏形站', color: '#8b5cf6', hint: '照骨架把第一版做出来——把卡片拖到这里', userHint: '在做第一版' },
         { key: 'test', name: '自测站', color: '#f59e0b', hint: '点开卡片，验收标准和自检清单逐条勾', userHint: '在逐条测试验收' },
@@ -147,8 +146,25 @@ window.__ModuleLoader__.load({
         gateBlocked: '验收项没勾完，单子不许归档——勾完再推',
         archFolded: ' 单已归档 · 点开展开', archUnfold: '◂ 收起归档',
         peek: '详情 ▸', delCardTitle: '删掉这一单', delCard: '删除', delCardDone: '删掉了——后悔还来得及', undo: '撤销',
+        shelfBtn: '成品库', shelfTitle: '成品库——做过的工具都在这儿', shelfEmpty: '归档站还空着，交付一单它就会出现在这儿',
+        shelfUsePlaceholder: '这个工具怎么用、代码在哪、注意什么，一句话', shelfRegister: '登记用法', shelfSaveUse: '保存用法',
+        shelfSpawn: '再来一单', shelfSpawned: '新单开好了，在需求站', shelfNoPath: '没登记产物路径', shelfFrom: '派生自', basedOnLabel: '基于', shelfDerived: n => '派生 ' + n + ' 单',
+        testsSection: '质检记录', testsEmpty: '还没测过——跑一把记一条', testPlaceholder: '跑了什么、结果如何，一句话', testAdd: '记一条',
+        testEmpty: '写点测试内容再记', testPassTitle: '通过', testFailTitle: '没过',
+        tplApply: '套用模板清单',
+        doingPlaceholder: '正在做什么（一句话，空着就不显示）', doingBtn: '更新', doingSaved: '已更新「正在做」',
+        recurrenceLabel: '重复周期',
+        journeySection: '旅程', journeyEmpty: '还没挪过窝',
+        depsSection: '前置依赖', depsEmpty: '没有前置卡，想推就推', depsPick: '选择前置卡…', depsAdd: '挂上', depsOnly: '就这一张卡，挂不了依赖', depsPending: '（在等它）', delDep: '摘掉依赖',
+        unvSection: '未验证清单', unvEmpty: '没有待验证的点', unvPlaceholder: '还没验证的点，一条一个', unvAdd: '加上', delUnv: '删掉这条',
+        waiveLabel: '清单没勾完也要推？填个理由放行一次', waiveBtn: '放行推进', waiveNeedReason: '放行要写理由，哪怕是「活很小不用管」',
+        tplGroup: '提炼出的检查项', extractBtn: '把没过的提炼进模板', extractDone: '提炼了 {n} 条进「{type}」模板', extractEmpty: '没有新的「没过」记录可提炼',
+        asksSection: 'AI 的提问', askDefault: '默认：', askUntil: '期限：', askBy: '（过期自动按默认走）', askAdopt: '采纳默认', askDismiss: '忽略', adoptedNote: '问：{q} → 答：{a}（采纳默认）',
+        notePlaceholder: '补一条进展备注…', noteAdd: '记', noteEmpty: '写点内容再记', delNote: '删掉备注', noNotes: '还没有备注',
         searchPh: '搜单子——标题、类型、路径都行',
         stallSuffix: ' 天没动',
+        capActive: ' 张进行中', capStall: '停滞', capAccept: ' 项验收已勾', capShipped: ' 单已交付',
+        dockTitle: '流水线',
         // 示例单子（首次打开时的演示数据）
         seed: [
           { goal: '每天自动把周报模板填好，替代手敲复制粘贴', type: 'python脚本', path: 'scripts/weekly-report.py',
@@ -207,8 +223,25 @@ window.__ModuleLoader__.load({
         gateBlocked: 'Acceptance items unticked — no shipping until they are all ticked',
         archFolded: ' archived — click to expand', archUnfold: '◂ Fold away',
         peek: 'Details ▸', delCardTitle: 'Delete this card', delCard: 'Delete', delCardDone: 'Deleted — undo while it lasts', undo: 'Undo',
+        shelfBtn: 'Shelf', shelfTitle: 'Product Shelf — every tool you shipped', shelfEmpty: 'Nothing archived yet — ship a card and it lands here',
+        shelfUsePlaceholder: 'How to use it, where the code lives, what to watch out for', shelfRegister: 'Add usage note', shelfSaveUse: 'Save note',
+        shelfSpawn: 'Spawn again', shelfSpawned: 'New card created in the first station', shelfNoPath: 'No artifact path recorded', shelfFrom: 'Spawned from', basedOnLabel: 'Based on', shelfDerived: n => n + ' spawned',
+        testsSection: 'Test log', testsEmpty: 'No tests yet — run one and log it', testPlaceholder: 'What was tested and how it went', testAdd: 'Log it',
+        testEmpty: 'Write what you tested first', testPassTitle: 'Passed', testFailTitle: 'Failed',
+        tplApply: 'Apply template checklist',
+        doingPlaceholder: 'What are you doing now (one line, empty = hidden)', doingBtn: 'Update', doingSaved: 'Doing updated',
+        recurrenceLabel: 'Repeats',
+        journeySection: 'Journey', journeyEmpty: 'Not moved yet',
+        depsSection: 'Dependencies', depsEmpty: 'No dependencies — push freely', depsPick: 'Pick a card…', depsAdd: 'Add', depsOnly: 'Only one card on the board', depsPending: ' (waiting)', delDep: 'Remove dependency',
+        unvSection: 'Unverified', unvEmpty: 'Nothing unverified', unvPlaceholder: 'A point not yet verified', unvAdd: 'Add', delUnv: 'Remove',
+        waiveLabel: 'Push anyway? Write a reason to waive once', waiveBtn: 'Waive & push', waiveNeedReason: 'A reason is required to waive',
+        tplGroup: 'Distilled checks', extractBtn: 'Distill failures into template', extractDone: 'Distilled {n} into the "{type}" template', extractEmpty: 'No new failed tests to distill',
+        asksSection: 'AI questions', askDefault: 'Default: ', askUntil: 'Deadline: ', askBy: ' (auto-adopt after)', askAdopt: 'Adopt default', askDismiss: 'Dismiss', adoptedNote: 'Q: {q} → A: {a} (default adopted)',
+        notePlaceholder: 'Add a progress note…', noteAdd: 'Add', noteEmpty: 'Write something first', delNote: 'Remove note', noNotes: 'No notes yet',
         searchPh: 'Search cards — title, type, or path',
         stallSuffix: 'd stalled',
+        capActive: ' active', capStall: 'stalled', capAccept: ' checks done', capShipped: ' shipped',
+        dockTitle: 'Pipeline',
         seed: [
           { goal: 'Fill the weekly report template automatically every day', type: 'Python script', path: 'scripts/weekly-report.py',
             input: 'Template path and this week\'s work log (txt or CLI args).', output: 'Filled report file with a date suffix, same directory.',
@@ -292,24 +325,60 @@ window.__ModuleLoader__.load({
       const c = cfg.checklists;
       return c[it.type] ? c.common.concat(c[it.type]) : c.common;
     }
+    // 在制品上限：中间站同时挂的卡数，超限列头变红（软警示，不拦推进）
+    const WIP_LIMIT = 3;
+    // 用户模板层：质检提炼出的检查项存在 state.templates[type]，与内置清单合并
+    function buildChecklistFull(it, cfg, data) {
+      const base = buildChecklist(it, cfg);
+      const extra = data && data.templates && Array.isArray(data.templates[it.type]) ? data.templates[it.type] : [];
+      return base.concat(extra.filter(x => base.indexOf(x) < 0));
+    }
+    // 站点归一化：面板配置用 key（req/done…），宿主 ops 与旧数据用中文名（需求/归档…），
+    // 全部换算成 key 再比较，否则简报过滤、看板分列、抽屉定位全部漏判。
+    function normSt(st, cfg) {
+      if (!st || !cfg || !Array.isArray(cfg.stations)) return st;
+      if (cfg.stations.some(s => s.key === st)) return st;
+      const hit = cfg.stations.find(s => s.name === st);
+      if (hit) return hit.key;
+      const alias = { '需求': 'req', '需求站': 'req', '雏形': 'draft', '雏形站': 'draft', '自测': 'test', '自测站': 'test', '修改': 'fix', '修改站': 'fix', '归档': 'done', '归档站': 'done' };
+      return alias[st] || st;
+    }
     function checkPct(it, cfg) {
       if (it.done) return 100;
       const list = buildChecklist(it, cfg);
       const done = list.filter((_, i) => it.checks && it.checks[i]).length;
       return Math.round(done / list.length * 100);
     }
-    /** 统一挪卡：抽屉推进与看板拖拽都走这里；推最后一站前过证据门。 */
+    /** 统一挪卡：抽屉推进与看板拖拽都走这里；依赖门与证据门都在这里过。 */
     function moveCard(data, setData, toast, t, cfg, it, target, viaDrop) {
-      if (!target || it.station === target.key) return;
+      if (!target || normSt(it.station, cfg) === target.key) return;
+      // 依赖门：前置卡没归档，推不了
+      const waiting = (it.dependsOn || []).map(did => data.items.find(x => x.id === did)).filter(d => d && !d.done);
+      if (waiting.length) return toast(t.depsBlocked.replace('{cards}', waiting.map(d => d.goal).join('、')));
       const isFinal = cfg.stations.indexOf(target) === cfg.stations.length - 1;
       if (isFinal) {
         const acc = it.accept || [];
         const allTicked = acc.length === 0 || acc.every((_, i) => it.acceptDone && it.acceptDone[i]);
-        if (!allTicked) return toast(t.gateBlocked);
+        if (!allTicked) {
+          // 例外放行：人填过理由就放行一次，放行即清
+          if (it.waive && it.waive.reason) { delete it.waive; toast(t.waivedPush); }
+          else return toast(t.gateBlocked);
+        }
       }
       it.station = target.key;
       if (isFinal) it.done = true;
+      it.stamps = it.stamps || {};
+      it.stamps[target.key] = new Date().toISOString();
       it.since = new Date().toISOString(); // 进站时间：停滞提醒按它算
+      if (isFinal && it.recurrence) {
+        // 例行单：归档即克隆下一张回第一站
+        const c = { ...it, id: 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), station: cfg.stations[0].key, date: new Date().toISOString().slice(0, 10), since: new Date().toISOString(), stamps: {}, asks: [], notes: [{ at: new Date().toISOString(), text: t.recurringNote.replace('{r}', it.recurrence).replace('{g}', it.goal) }], ai: false, accept: (it.accept || []).slice() };
+        delete c.checks; delete c.acceptDone; delete c.questions; delete c.tests; delete c.product; delete c.unverified; delete c.dependsOn; delete c.doing; delete c.waive;
+        c.recurrence = it.recurrence;
+        it.recurrence = '';
+        data.items.push(c);
+        toast(t.recurringSpawned);
+      }
       setData({ ...data, items: [...data.items] });
       if (!viaDrop) toast(t.pushTitle + target.name + t.pushedSuffix);
     }
@@ -328,7 +397,7 @@ window.__ModuleLoader__.load({
 
     /* ---------- 样式 ---------- */
     const css = `
-.pp-wrap { height: 100%; max-height: 100vh; min-height: 0; overflow-y: auto; box-sizing: border-box; max-width: 1200px; margin: 0 auto; padding: 18px 20px 60px; color: var(--dsw-alias-label-primary, #1f2937); font-size: 14px; animation: pp-fade .25s ease backwards; scroll-behavior: smooth; }
+    .pp-wrap { height: auto; max-height: none; min-height: 0; overflow: visible; box-sizing: border-box; max-width: 1200px; margin: 0 auto; padding: 18px 20px 60px; color: var(--dsw-alias-label-primary, #1f2937); font-size: 14px; animation: pp-fade .25s ease backwards; scroll-behavior: smooth; }
 .pp-wrap.pp-user { max-width: 860px; }
 .pp-card { background: var(--dsw-alias-bg-layer-1, rgba(127,127,127,.07)); border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.25)); border-radius: 14px; padding: 14px 18px; }
 .pp-hello { font-size: 15px; margin-bottom: 16px; border: 1px solid rgba(79,142,247,.4); background: linear-gradient(120deg, rgba(79,142,247,.14), rgba(139,92,246,.10)); }
@@ -350,7 +419,9 @@ window.__ModuleLoader__.load({
 .pp-h2 { font-size: 15px; color: var(--dsw-alias-label-primary, #1f2937); margin: 4px 0 10px; font-weight: normal;  opacity: .78; }
 .pp-grp { display: inline-block; margin: 6px 0 12px; padding: 6px 16px; border-radius: 999px; border: 1px dashed var(--dsw-alias-border-l2, rgba(127,127,127,.35)); color: var(--dsw-alias-label-primary, #1f2937); font-size: 13px; opacity: .78; cursor: pointer; user-select: none; transition: opacity .2s ease, border-color .2s ease, color .2s ease; }
 .pp-grp:hover { opacity: 1; border-color: #4f8ef7; color: #4f8ef7; }
-.pp-ucard { position: relative; overflow: hidden; background: var(--dsw-alias-bg-layer-1, rgba(127,127,127,.07)); border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.25)); border-radius: 14px; padding: 13px 18px 13px 22px; margin-bottom: 12px; cursor: pointer; transition: border-color .2s ease, box-shadow .25s ease, transform .2s ease, background-color .2s ease; animation: pp-fade-up .32s cubic-bezier(.22,1,.36,1); }
+    .pp-ucard { position: relative; overflow: hidden; background: var(--dsw-alias-bg-layer-1, rgba(127,127,127,.07)); border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.25)); border-radius: 14px; padding: 13px 18px 13px 22px; margin-bottom: 12px; cursor: pointer; transition: border-color .2s ease, box-shadow .25s ease, transform .2s ease, background-color .2s ease; }
+    .pp-ucard.pp-reveal { opacity: 0; transform: translateY(18px); transition: opacity .38s ease, transform .5s cubic-bezier(.22,1,.36,1), border-color .2s ease, box-shadow .25s ease, background-color .2s ease; }
+    .pp-ucard.pp-reveal.pp-in { opacity: 1; transform: none; }
 .pp-detail { background: var(--dsw-alias-bg-layer-1, rgba(127,127,127,.07)); border: 1px solid var(--st-color, #4f8ef7); border-radius: 14px; padding: 16px 18px; margin-bottom: 10px; animation: pp-fade-up .28s cubic-bezier(.22,1,.36,1); }
 .pp-ucard::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--st-color, #3b82f6); transition: width .2s ease; }
 .pp-ucard:hover { border-color: var(--st-color, #3b82f6); box-shadow: 0 6px 20px rgba(0,0,0,.13); transform: translateY(-2px); }
@@ -373,6 +444,31 @@ window.__ModuleLoader__.load({
 .pp-col { flex: 1 0 172px; min-width: 172px; background: var(--dsw-alias-bg-layer-2, rgba(127,127,127,.06)); border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.2)); border-radius: 14px; padding: 10px; transition: border-color .15s; }
 .pp-stall { color: #d97706; font-size: 11px; font-weight: bold; white-space: nowrap; }
 .pp-stall.hot { color: #dc2626; }
+.pp-doing { font-size: 12px; color: #2563eb; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-recur-tag { color: #7c3aed; font-size: 11px; font-weight: bold; }
+.pp-verify { font-size: 11px; font-weight: bold; opacity: .85; }
+.pp-wait { font-size: 11px; color: #d97706; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-col-head.wip-over { color: #dc2626; }
+.pp-col-head.wip-over .pp-count { color: #dc2626; font-weight: bold; }
+.pp-capbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 14px; }
+.pp-cap { font-size: 12px; line-height: 1; padding: 6px 12px; border-radius: 999px; background: var(--dsw-alias-bg-layer-1, rgba(127,127,127,.08)); border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.22)); white-space: nowrap; }
+.pp-cap b { margin-right: 5px; font-size: 13px; }
+    .pp-cap.warn { color: #d97706; }
+    .pp-cap.warn.hot { color: #dc2626; }
+    .pp-side { position: fixed; right: 14px; bottom: 120px; z-index: 70; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; font-size: 12px; }
+    .pp-side-pill { width: 36px; height: 36px; border-radius: 999px; background: #3b82f6; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.25); border: none; }
+    .pp-side-pill b { margin-right: 1px; }
+    .pp-side-card { width: 236px; max-height: 50vh; overflow-y: auto; background: var(--dsw-alias-bg-layer-2, #1f2937); color: var(--dsw-alias-label-primary, #e5e7eb); border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.25)); border-radius: 12px; padding: 10px 12px; box-shadow: 0 8px 24px rgba(0,0,0,.28); }
+    .pp-side-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .pp-side-title { font-weight: bold; font-size: 13px; }
+    .pp-side-x { background: transparent; border: none; color: inherit; cursor: pointer; font-size: 15px; padding: 0 3px; line-height: 1; }
+    .pp-side-row { display: flex; gap: 7px; align-items: baseline; padding: 2px 0; }
+    .pp-side-num { font-weight: bold; min-width: 1.3em; text-align: right; }
+    .pp-side-row.dim { opacity: .45; }
+    .pp-side-list { border-top: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.2)); margin-top: 6px; padding-top: 6px; display: flex; flex-direction: column; gap: 5px; }
+    .pp-side-item { display: flex; align-items: center; gap: 8px; }
+    .pp-side-st { color: var(--st-color, #3b82f6); font-weight: bold; font-size: 11px; white-space: nowrap; }
+    .pp-side-goal { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .8; min-width: 0; flex: 1; }
 .pp-note-dot { background: rgba(139,92,246,.16); color: #8b5cf6; border-radius: 8px; padding: 0 6px; font-size: 11px; font-weight: bold; }
 .pp-note { font-size: 13px; display: flex; gap: 8px; align-items: baseline; margin: 4px 0; }
 .pp-note small { color: var(--dsw-alias-label-primary, #1f2937); opacity: .6; white-space: nowrap; }
@@ -416,6 +512,11 @@ window.__ModuleLoader__.load({
 .pp-kv { display: grid; grid-template-columns: 76px 1fr; gap: 6px 10px; font-size: 13px; }
 .pp-kv b { color: var(--dsw-alias-label-primary, #1f2937); font-weight: normal;  opacity: .78; }
 .pp-chk { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; padding: 4px 0; cursor: pointer; }
+.pp-trow { display: flex; gap: 8px; align-items: baseline; font-size: 13px; padding: 4px 0; }
+.pp-tmark { flex: none; font-weight: 700; }
+.pp-tmark.ok { color: #16a34a; }
+.pp-tmark.bad { color: #dc2626; }
+.pp-ttext { flex: 1; min-width: 0; }
 .pp-chk.done span { color: var(--dsw-alias-label-primary, #1f2937); text-decoration: line-through; opacity: .55; }
 .pp-chk input { width: auto; margin-top: 2px; accent-color: #4f8ef7; cursor: pointer; }
 .pp-progress { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
@@ -430,6 +531,17 @@ window.__ModuleLoader__.load({
 .pp-f { margin-bottom: 10px; }
 .pp-f label { display: block; font-size: 13px; color: var(--dsw-alias-label-primary, #1f2937); margin-bottom: 4px;  opacity: .78; }
 .pp-acc { display: flex; gap: 8px; margin-bottom: 6px; }
+    .pp-shelf-list { display: flex; flex-direction: column; gap: 10px; max-height: 55vh; overflow-y: auto; margin-bottom: 10px; }
+    .pp-shelf-item { border: 1px solid rgba(127,127,127,.28); border-radius: 10px; padding: 10px 12px; }
+    .pp-shelf-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+    .pp-shelf-date { font-size: 11px; opacity: .5; white-space: nowrap; }
+    .pp-shelf-path { font-family: Consolas, monospace; font-size: 11px; opacity: .75; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pp-shelf-path.dim { opacity: .4; }
+    .pp-shelf-use { font-size: 12px; opacity: .85; margin-top: 6px; white-space: pre-wrap; }
+    .pp-shelf-edit { margin-top: 6px; }
+    .pp-shelf-edit textarea { width: 100%; min-height: 52px; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(127,127,127,.35); background: transparent; color: inherit; resize: vertical; }
+    .pp-shelf-empty { opacity: .6; padding: 18px 0; text-align: center; }
+    .pp-shelf-item .pp-row { margin-top: 8px; }
 .pp-x { border: none; background: transparent; color: var(--dsw-alias-label-primary, #1f2937); cursor: pointer; font-size: 13px; flex: none; }
 .pp-x:hover { color: #ef4444; }
 .pp-toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1f2937; color: #fff; border-radius: 10px; padding: 9px 18px; font-size: 13px; z-index: 99; animation: pp-toast-in .25s cubic-bezier(.22,1,.36,1) backwards; }
@@ -442,6 +554,7 @@ window.__ModuleLoader__.load({
 @media (prefers-reduced-motion: reduce) {
   .pp-wrap, .pp-banner, .pp-card, .pp-detail, .pp-ucard, .pp-kcard, .pp-veil, .pp-drawer, .pp-modal, .pp-sheet, .pp-toast, .pp-empty { animation: none; }
   .pp-bar i { transition: none; animation: none; }
+  .pp-ucard.pp-reveal { opacity: 1; transform: none; }
   .pp-wrap { scroll-behavior: auto; }
 }
 `;
@@ -458,6 +571,17 @@ window.__ModuleLoader__.load({
     // 顶层定义：组件引用必须稳定，否则面板重渲染（如弹 toast）会把卡片
     // 连同用户正在输入的答案一起卸载重建。
     function UCard({ it, toast, t, cfg, name, lastKey, stOf }) {
+      const cardRef = useRef(null);
+      useEffect(() => {
+        const el = cardRef.current;
+        if (!el) return;
+        if (typeof IntersectionObserver === 'undefined') { el.classList.add('pp-in'); return; }
+        const ob = new IntersectionObserver(es => es.forEach(e => {
+          if (e.isIntersecting) { e.target.classList.add('pp-in'); ob.unobserve(e.target); }
+        }), { rootMargin: '0px 0px -6% 0px' });
+        ob.observe(el);
+        return () => ob.disconnect();
+      }, []);
       const [det, setDet] = useState(false);
       const [answers, setAnswers] = useState({});
       const [fb, setFb] = useState('');
@@ -484,11 +608,11 @@ window.__ModuleLoader__.load({
         setFbBox(true);
       }
       return [
-        h('div', { key: 'c' + it.id, className: 'pp-ucard', style: { '--st-color': st ? st.color : '#3b82f6' }, onClick: () => setDet(!det) }, [
+        h('div', { key: 'c' + it.id, ref: cardRef, className: 'pp-ucard pp-reveal', style: { '--st-color': st ? st.color : '#3b82f6' }, onClick: () => setDet(!det) }, [
           h('div', { className: 'g' }, it.goal),
           h('div', { className: 's' },
             h(StationTag, { st, name: it.station }),
-            it.station === lastKey && it.type ? h('span', { className: 'pp-tag' }, it.type) : null,
+            st && st.key === lastKey && it.type ? h('span', { className: 'pp-tag' }, it.type) : null,
             it.demo ? h('span', { className: 'pp-demo-tag' }, t.demoTag) : null,
             h(Bar, { pct }),
             nq ? h('span', { className: 'pp-ask-tag' }, nq + t.questionsWaiting) : null),
@@ -498,7 +622,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'line' }, h('b', null, t.type), it.type, '　　', h('b', null, t.path), it.path),
           h('div', { className: 'line' },
             h('b', null, t.now), (st && st.userHint) || it.station,
-            it.station === lastKey ? t.nowDone : t.nowWip),
+            st && st.key === lastKey ? t.nowDone : t.nowWip),
           it.output ? h('div', { className: 'line' }, h('b', null, t.outputs), it.output) : null,
           nq ? [
             h('div', { key: 'qh', className: 'line', style: { marginTop: '10px' } }, h('b', null, name + t.asksYou)),
@@ -526,14 +650,18 @@ window.__ModuleLoader__.load({
     }
 
     function UserView({ data, toast, t, cfg, name }) {
+      // 内层原生滚动保留（惯性手感），但高度不按整屏算：嵌在聊天页里时
+      // 100vh 会让面板底部永远被裁掉（滚不动的假象）。挂载后按面板顶边的
+      // 实际位置动态设 maxHeight，窗口缩放时重算。
       const [need, setNeed] = useState('');
       const [needOut, setNeedOut] = useState('');
       const [needBox, setNeedBox] = useState(false);
       const lastKey = cfg.stations[cfg.stations.length - 1].key;
-      const active = data.items.filter(it => it.station !== lastKey);
-      const done = data.items.filter(it => it.station === lastKey).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const active = data.items.filter(it => normSt(it.station, cfg) !== lastKey)
+        .sort((a, b) => cfg.stations.findIndex(s => s.key === normSt(a.station, cfg)) - cfg.stations.findIndex(s => s.key === normSt(b.station, cfg)));
+      const done = data.items.filter(it => normSt(it.station, cfg) === lastKey).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       const [showDone, setShowDone] = useState(false);
-      function stOf(it) { return cfg.stations.find(s => s.key === it.station); }
+      function stOf(it) { return cfg.stations.find(s => s.key === normSt(it.station, cfg)); }
       function genNeed() {
         if (!need.trim()) return toast(t.needEmpty);
         setNeedOut(t.needHeader.replace('{name}', name) + need.trim() + t.needTail);
@@ -542,6 +670,21 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'pp-wrap pp-user' }, [
         h('div', { className: 'pp-card pp-hello' },
           t.hello1, h('b', null, t.hello2), t.hello3),
+        h('div', { className: 'pp-capbar' }, (() => {
+          const pill = (cls, label, v) => h('span', { className: 'pp-cap' + (cls ? ' ' + cls : '') }, h('b', null, v), label);
+          let maxStall = 0, accAll = 0, accDone = 0;
+          for (const it of active) {
+            const s = Math.floor((Date.now() - new Date(it.since || it.date || Date.now())) / 864e5);
+            if (s > maxStall) maxStall = s;
+            for (const a of (it.accept || [])) { accAll++; if (a.done) accDone++; }
+          }
+          return [
+            pill('', t.capActive, active.length),
+            maxStall >= 3 ? pill(maxStall >= 7 ? 'warn hot' : 'warn', t.capStall, maxStall + t.stallSuffix) : null,
+            accAll ? pill('', t.capAccept, accDone + '/' + accAll) : null,
+            pill('', t.capShipped, done.length),
+          ];
+        })()),
         h('div', { className: 'pp-card pp-ask' }, [
           h('h2', null, t.askTitle),
           h('textarea', { value: need, onChange: e => setNeed(e.target.value), placeholder: t.askPlaceholder }),
@@ -565,27 +708,37 @@ window.__ModuleLoader__.load({
 
     /* ---------- 工作台视图 ---------- */
     // KCard / Col 提到 Board 外：组件类型每次渲染重建会让 React 卸载重挂整棵子树，拖拽状态也会丢
-    function KCard({ it, openDetail, t, cfg }) {
+    function KCard({ it, openDetail, t, cfg, data }) {
       const pct = checkPct(it, cfg);
       const stall = it.done ? 0 : Math.floor((Date.now() - new Date(it.since || it.date || Date.now())) / 864e5);
+      const accAll = (it.accept || []).length;
+      const accDone = accAll ? (it.accept || []).filter((_, i) => it.acceptDone && it.acceptDone[i]).length : 0;
+      const waiting = (it.dependsOn || []).map(did => (data ? data.items.find(x => x.id === did) : null)).filter(d => d && !d.done);
       return h('div', {
         className: 'pp-kcard', draggable: true,
         onDragStart: e => e.dataTransfer.setData('text/plain', it.id),
         onClick: () => openDetail(it.id),
       }, [
         h('div', { className: 't' }, h('span', { className: 'peek' }, t.peek), it.goal),
+        it.doing ? h('div', { className: 'pp-doing' }, '▸ ' + it.doing) : null,
         h('div', { className: 'm' }, h('span', { className: 'pp-tag' }, it.type),
           it.ai ? h('span', { className: 'pp-demo-tag' }, t.aiTag) : null,
-          it.demo ? h('span', { className: 'pp-demo-tag' }, t.demoTag) : null, it.date || '',
+          it.demo ? h('span', { className: 'pp-demo-tag' }, t.demoTag) : null,
+          it.recurrence ? h('span', { className: 'pp-recur-tag', title: t.recurTitle }, '↻ ' + it.recurrence) : null,
+          it.date || '',
+          accAll ? h('span', { className: 'pp-verify', title: t.verifyTitle }, accDone + '/' + accAll) : null,
           it.notes && it.notes.length ? h('span', { className: 'pp-note-dot', title: t.aiNotes }, it.notes.length) : null,
           stall >= 3 ? h('span', { className: 'pp-stall' + (stall >= 7 ? ' hot' : '') }, stall + t.stallSuffix) : null),
+        waiting.length ? h('div', { className: 'pp-wait' }, t.waitingFor.replace('{cards}', waiting.map(d => d.goal).join('、'))) : null,
         h('div', { className: 'pp-bar', style: { display: 'block', marginBottom: 0 } }, h('i', { style: { width: pct + '%' } })),
       ]);
     }
     function Col({ st, data, setData, toast, t, cfg, openDetail, kw }) {
-      const items = data.items.filter(i => i.station === st.key
+      const items = data.items.filter(i => normSt(i.station, cfg) === st.key
         && (!kw || [i.goal, i.type, i.path, i.input, i.output].some(x => String(x || '').toLowerCase().indexOf(kw) >= 0)));
       const isArch = cfg.stations.indexOf(st) === cfg.stations.length - 1;
+      const isFirst = cfg.stations.indexOf(st) === 0;
+      const isWip = !isArch && !isFirst; // 中间站在制品上限：超限列头变红警示
       // 归档站可收纳：状态落 localStorage，重开面板仍记住
       const [folded, setFolded] = useState(() => {
         try { return localStorage.getItem('pipeline-panel-arch-folded') === '1'; } catch (e) { return false; }
@@ -607,16 +760,16 @@ window.__ModuleLoader__.load({
           if (it) moveCard(data, setData, toast, t, cfg, it, st, true);
         },
       }, [
-        h('div', { className: 'pp-col-head' },
+        h('div', { className: 'pp-col-head' + (isWip && items.length > WIP_LIMIT ? ' wip-over' : '') },
           h('span', { className: 'pp-no', style: { background: st.color } }, cfg.stations.indexOf(st) + 1),
-          st.name, h('span', { className: 'pp-count' }, items.length + t.countCards)),
+          st.name, h('span', { className: 'pp-count' }, (isWip ? items.length + '/' + WIP_LIMIT + ' · ' : '') + items.length + t.countCards)),
         h('div', { className: 'pp-col-sub' }, st.hint),
         isArch && folded
           ? h('div', { key: 'fold', className: 'pp-arch-toggle', onClick: toggleFold, title: t.archUnfold },
               items.length ? items.length + t.archFolded : t.noCards)
           : [
               isArch && items.length ? h('div', { key: 'unfold', className: 'pp-arch-toggle unfold', onClick: toggleFold }, t.archUnfold) : null,
-              items.length ? items.map(it => h(KCard, { key: it.id, it, openDetail, t, cfg }))
+              items.length ? items.map(it => h(KCard, { key: it.id, it, openDetail, t, cfg, data }))
                 : h('div', { className: 'pp-empty' }, t.noCards),
             ],
       ]);
@@ -638,12 +791,20 @@ window.__ModuleLoader__.load({
     function Drawer({ data, setData, id, onClose, toast, t, cfg }) {
       const it = data.items.find(x => x.id === id);
       const [qNew, setQNew] = useState('');
+      const [tNew, setTNew] = useState('');
+      const [tPass, setTPass] = useState(true);
+      const [depNew, setDepNew] = useState('');
+      const [unvNew, setUnvNew] = useState('');
+      const [waiveReason, setWaiveReason] = useState('');
+      const [noteNew, setNoteNew] = useState('');
+      const [doingNew, setDoingNew] = useState(null); // null=没动过，用 it.doing
       if (!it) return null;
-      const si = cfg.stations.findIndex(s => s.key === it.station);
+      const si = cfg.stations.findIndex(s => s.key === normSt(it.station, cfg));
       // 卡片站点 key 不在当前配置里（配置改过站）时，给一条退路：推回第一站
       const next = si < 0 ? cfg.stations[0]
         : si < cfg.stations.length - 1 ? cfg.stations[si + 1] : null;
       const isFinal = !next;
+      const nextIsFinal = !!next && cfg.stations.indexOf(next) === cfg.stations.length - 1;
       function advance() { moveCard(data, setData, toast, t, cfg, it, next, false); }
       /** 删整卡：toast 里给 5 秒撤销。 */
       function doDel() {
@@ -685,6 +846,73 @@ window.__ModuleLoader__.load({
         it.questions.splice(qi, 1);
         setData({ ...data, items: [...data.items] });
       }
+      function addTest() {
+        if (!tNew.trim()) return toast(t.testEmpty);
+        it.tests = it.tests || [];
+        it.tests.push({ at: new Date().toISOString(), pass: tPass, text: tNew.trim().slice(0, 300) });
+        setTNew('');
+        setData({ ...data, items: [...data.items] });
+      }
+      function setDoing() {
+        const v = String(doingNew == null ? it.doing || '' : doingNew).trim().slice(0, 120);
+        it.doing = v || undefined;
+        setDoingNew(null);
+        setData({ ...data, items: [...data.items] });
+        toast(t.doingSaved);
+      }
+      function addDep() {
+        if (!depNew) return;
+        it.dependsOn = it.dependsOn || [];
+        if (depNew === it.id || it.dependsOn.indexOf(depNew) >= 0) return setDepNew('');
+        it.dependsOn.push(depNew);
+        setDepNew('');
+        setData({ ...data, items: [...data.items] });
+      }
+      function delDep(i) { it.dependsOn.splice(i, 1); setData({ ...data, items: [...data.items] }); }
+      function addUnv() {
+        const v = unvNew.trim().slice(0, 200);
+        if (!v) return;
+        it.unverified = it.unverified || [];
+        if (it.unverified.indexOf(v) < 0) it.unverified.push(v);
+        setUnvNew('');
+        setData({ ...data, items: [...data.items] });
+      }
+      function delUnv(i) { it.unverified.splice(i, 1); setData({ ...data, items: [...data.items] }); }
+      /** 例外放行：填理由 → 放行标记随本次推进一起消耗掉。 */
+      function waivePush() {
+        if (!waiveReason.trim()) return toast(t.waiveNeedReason);
+        it.waive = { at: new Date().toISOString(), reason: waiveReason.trim().slice(0, 200) };
+        advance();
+      }
+      /** 质检提炼：把「没过」的记录一键沉淀成该类型的模板检查项。 */
+      function extractTemplate() {
+        const fails = (it.tests || []).filter(ts => !ts.pass && ts.text).map(ts => ts.text);
+        if (!fails.length) return toast(t.extractEmpty);
+        const tpl = (data.templates && Array.isArray(data.templates[it.type]) ? data.templates[it.type] : []).slice();
+        let n = 0;
+        fails.forEach(f => { if (tpl.indexOf(f) < 0) { tpl.push(f); n++; } });
+        if (!n) return toast(t.extractEmpty);
+        setData({ ...data, templates: { ...(data.templates || {}), [it.type]: tpl.slice(0, 20) }, items: [...data.items] });
+        toast(t.extractDone.replace('{n}', n).replace('{type}', it.type));
+      }
+      function adoptAsk(i) {
+        const a = (it.asks || [])[i];
+        if (!a) return;
+        it.notes = it.notes || [];
+        it.notes.push({ at: new Date().toISOString(), text: t.adoptedNote.replace('{q}', a.text).replace('{a}', a.def || '—') });
+        it.asks.splice(i, 1);
+        setData({ ...data, items: [...data.items] });
+      }
+      function dismissAsk(i) { it.asks.splice(i, 1); setData({ ...data, items: [...data.items] }); }
+      function addNote() {
+        const v = noteNew.trim().slice(0, 500);
+        if (!v) return toast(t.noteEmpty);
+        it.notes = it.notes || [];
+        it.notes.push({ at: new Date().toISOString(), text: v });
+        setNoteNew('');
+        setData({ ...data, items: [...data.items] });
+      }
+      function delNote(ni) { it.notes.splice(ni, 1); setData({ ...data, items: [...data.items] }); }
       function accRows() {
         return (it.accept || []).map((a, i) => h('label', { key: i, className: 'pp-chk' + (it.acceptDone && it.acceptDone[i] ? ' done' : '') },
           h('input', { type: 'checkbox', checked: !!(it.acceptDone && it.acceptDone[i]), onChange: () => toggleAcc(i) }),
@@ -692,16 +920,31 @@ window.__ModuleLoader__.load({
       }
       function chkRows() {
         const c = cfg.checklists;
-        const groups = ['common'].concat(c[it.type] ? [it.type] : []);
-        return groups.map(g => [
-          h('div', { key: 'g' + g, className: 'pp-groupt' }, g === 'common' ? t.commonGroup : g),
-          ...c[g].map((cc, i) => {
-            const gi = g === 'common' ? i : c.common.length + i;
-            return h('label', { key: g + i, className: 'pp-chk' + (it.checks && it.checks[gi] ? ' done' : '') },
-              h('input', { type: 'checkbox', checked: !!(it.checks && it.checks[gi]), onChange: () => toggleChk(gi) }),
-              h('span', null, cc));
-          }),
-        ]);
+        const extra = data.templates && Array.isArray(data.templates[it.type]) ? data.templates[it.type] : [];
+        const typeLen = c[it.type] ? c[it.type].length : 0;
+        const rows = [];
+        rows.push(h('div', { key: 'gcommon', className: 'pp-groupt' }, t.commonGroup));
+        c.common.forEach((cc, i) => rows.push(chkRow(cc, i)));
+        if (typeLen) {
+          rows.push(h('div', { key: 'gtype', className: 'pp-groupt' }, it.type));
+          c[it.type].forEach((cc, i) => rows.push(chkRow(cc, c.common.length + i)));
+        }
+        if (extra.length) {
+          rows.push(h('div', { key: 'gtpl', className: 'pp-groupt' }, t.tplGroup));
+          extra.forEach((cc, i) => rows.push(chkRow(cc, c.common.length + typeLen + i)));
+        }
+        return rows;
+      }
+      function chkRow(cc, gi) {
+        return h('label', { key: 'c' + gi, className: 'pp-chk' + (it.checks && it.checks[gi] ? ' done' : '') },
+          h('input', { type: 'checkbox', checked: !!(it.checks && it.checks[gi]), onChange: () => toggleChk(gi) }),
+          h('span', null, cc));
+      }
+      function stampRows() {
+        const s = it.stamps || {};
+        return cfg.stations.filter(st => s[st.key]).map(st => h('div', { key: st.key, className: 'pp-stamp' },
+          h('i', { style: { background: st.color } }), st.name,
+          h('span', { className: 'pp-shelf-date' }, String(s[st.key]).slice(0, 10))));
       }
       const stName = si >= 0 ? cfg.stations[si].name : it.station;
       return [
@@ -716,17 +959,87 @@ window.__ModuleLoader__.load({
           h('div', { className: 'pp-drawer-body' }, [
             h('div', { className: 'pp-sec', style: { background: 'rgba(59,130,246,.12)', borderRadius: '8px', padding: '8px 12px', fontSize: '13px', color: 'rgba(127,127,127,.95)', marginBottom: '16px' } },
               t.youAreAt, h('b', { style: { color: '#3b82f6' } }, stName), isFinal ? t.atFinal : t.atWip),
+            h('div', { className: 'pp-row' },
+              h('input', { type: 'text', style: { flex: 1 },
+                value: doingNew == null ? (it.doing || '') : doingNew,
+                onChange: e => setDoingNew(e.target.value),
+                onBlur: () => { if (doingNew != null && doingNew !== (it.doing || '')) setDoing(); },
+                onKeyDown: e => { if (e.key === 'Enter') setDoing(); },
+                placeholder: t.doingPlaceholder }),
+              h('button', { className: 'pp-btn', onClick: setDoing }, t.doingBtn)),
             h('div', { className: 'pp-sec' }, [
               h('h3', null, t.specSection),
               h('div', { className: 'pp-kv' },
                 h('b', null, t.specType), h('span', null, h('span', { className: 'pp-tag' }, it.type)),
                 h('b', null, t.pathLabel), h('span', null, it.path),
+                it.basedOn ? h('b', null, t.basedOnLabel) : null,
+                it.basedOn ? h('span', null, (data.items.find(x => x.id === it.basedOn) || {}).goal || it.basedOn) : null,
                 h('b', null, t.date), h('span', null, it.date || '—'),
                 h('b', null, t.input), h('span', null, it.input || '—'),
                 h('b', null, t.output), h('span', null, it.output || '—'),
-                h('b', null, t.edge), h('span', null, it.edge || '—')),
+                h('b', null, t.edge), h('span', null, it.edge || '—'),
+                it.recurrence ? h('b', null, t.recurrenceLabel) : null,
+                it.recurrence ? h('span', null, h('span', { className: 'pp-recur-tag' }, '↻ ' + it.recurrence)) : null),
+            ]),
+            (it.stamps && Object.keys(it.stamps).length) ? h('div', { className: 'pp-sec' }, [
+              h('h3', null, t.journeySection),
+              ...stampRows(),
+            ]) : null,
+            h('div', { className: 'pp-sec' }, [
+              h('h3', null, t.depsSection),
+              ...(it.dependsOn || []).length
+                ? it.dependsOn.map((did, di) => { const d = data.items.find(x => x.id === did);
+                    return h('div', { key: di, className: 'pp-qrow' }, h('span', null, (d ? d.goal : did) + (d && !d.done ? t.depsPending : '')),
+                      h('button', { className: 'pp-x', title: t.delDep, onClick: () => delDep(di) }, '✕')); })
+                : [h('div', { key: 'e', className: 'pp-empty' }, t.depsEmpty)],
+              h('div', { className: 'pp-row' },
+                (() => { const opts = data.items.filter(x => x.id !== it.id);
+                  return opts.length ? h('select', { value: depNew, onChange: e => setDepNew(e.target.value), style: { flex: 1 } },
+                    h('option', { value: '' }, t.depsPick),
+                    opts.map(o => h('option', { key: o.id, value: o.id }, o.goal)))
+                  : h('div', { className: 'pp-empty', style: { flex: 1 } }, t.depsOnly); })(),
+                h('button', { className: 'pp-btn', onClick: addDep }, t.depsAdd)),
             ]),
             h('div', { className: 'pp-sec' }, [h('h3', null, t.acceptSection), ...(accRows().length ? accRows() : [h('div', { key: 'e', className: 'pp-empty' }, '—')])]),
+            nextIsFinal ? h('div', { className: 'pp-row' },
+              h('input', { type: 'text', style: { flex: 1 }, value: waiveReason, onChange: e => setWaiveReason(e.target.value), placeholder: t.waiveLabel }),
+              h('button', { className: 'pp-btn', onClick: waivePush, title: t.waiveBtn }, t.waiveBtn)) : null,
+            h('div', { className: 'pp-sec' }, [
+              h('h3', null, t.unvSection),
+              ...(it.unverified || []).length
+                ? it.unverified.map((v, vi) => h('div', { key: vi, className: 'pp-qrow' }, h('span', null, v),
+                    h('button', { className: 'pp-x', title: t.delUnv, onClick: () => delUnv(vi) }, '✕')))
+                : [h('div', { key: 'e', className: 'pp-empty' }, t.unvEmpty)],
+              h('div', { className: 'pp-row' },
+                h('input', { type: 'text', style: { flex: 1 }, value: unvNew, onChange: e => setUnvNew(e.target.value), placeholder: t.unvPlaceholder }),
+                h('button', { className: 'pp-btn', onClick: addUnv }, t.unvAdd)),
+            ]),
+            h('div', { className: 'pp-sec' }, [
+              h('h3', null, t.testsSection),
+              ...(it.tests || []).length
+                ? it.tests.map((ts, ti) => h('div', { key: ti, className: 'pp-trow' },
+                    h('span', { className: 'pp-tmark' + (ts.pass ? ' ok' : ' bad') }, ts.pass ? '✓' : '✗'),
+                    h('span', { className: 'pp-ttext' }, ts.text),
+                    h('span', { className: 'pp-shelf-date' }, (ts.at || '').slice(0, 10))))
+                : [h('div', { key: 'e', className: 'pp-empty' }, t.testsEmpty)],
+              h('div', { className: 'pp-row' },
+                h('button', { className: 'pp-btn' + (tPass ? ' primary' : ''), onClick: () => setTPass(true), title: t.testPassTitle }, '✓'),
+                h('button', { className: 'pp-btn' + (!tPass ? ' primary' : ''), onClick: () => setTPass(false), title: t.testFailTitle }, '✗'),
+                h('input', { type: 'text', style: { flex: 1 }, value: tNew, onChange: e => setTNew(e.target.value), placeholder: t.testPlaceholder }),
+                h('button', { className: 'pp-btn', onClick: addTest }, t.testAdd)),
+              (it.tests || []).some(ts => !ts.pass) ? h('div', { className: 'pp-row' },
+                h('button', { className: 'pp-btn', onClick: extractTemplate }, t.extractBtn)) : null,
+            ]),
+            (it.asks || []).length ? h('div', { className: 'pp-sec', style: { background: 'rgba(124,58,237,.10)', borderRadius: '8px', padding: '10px 12px' } }, [
+              h('h3', null, t.asksSection),
+              ...it.asks.map((a, ai2) => h('div', { key: ai2, className: 'pp-ask' },
+                h('div', { className: 'pp-ask-q' }, a.text),
+                a.def ? h('div', { className: 'pp-ask-def' }, t.askDefault + a.def) : null,
+                h('div', { className: 'pp-ask-meta' }, t.askUntil + String(a.until || '').slice(0, 10) + t.askBy),
+                h('div', { className: 'pp-row' },
+                  a.def ? h('button', { className: 'pp-btn primary', onClick: () => adoptAsk(ai2) }, t.askAdopt) : null,
+                  h('button', { className: 'pp-btn', onClick: () => dismissAsk(ai2) }, t.askDismiss)))),
+            ]) : null,
             h('div', { className: 'pp-sec' }, [
               h('h3', null, t.questionsSection),
               ...(it.questions || []).length
@@ -742,11 +1055,17 @@ window.__ModuleLoader__.load({
               h('div', { className: 'pp-progress' }, h('span', { className: 'pp-bar' }, h('i', { style: { width: pct + '%' } })), h('em', null, pct + '%')),
               ...chkRows(),
             ]),
-            it.notes && it.notes.length ? h('div', { className: 'pp-sec' }, [
+            h('div', { className: 'pp-sec' }, [
               h('h3', null, t.aiNotes),
-              ...it.notes.map((n, ni) => h('div', { key: ni, className: 'pp-note' },
-                h('small', null, String(n.at || '').slice(0, 10)), h('span', null, n.text))),
-            ]) : null,
+              ...(it.notes || []).length
+                ? it.notes.map((n, ni) => h('div', { key: ni, className: 'pp-note' },
+                    h('small', null, String(n.at || '').slice(0, 10)), h('span', null, n.text),
+                    h('button', { className: 'pp-x', title: t.delNote, onClick: () => delNote(ni) }, '✕')))
+                : [h('div', { key: 'e', className: 'pp-empty' }, t.noNotes)],
+              h('div', { className: 'pp-row' },
+                h('input', { type: 'text', style: { flex: 1 }, value: noteNew, onChange: e => setNoteNew(e.target.value), placeholder: t.notePlaceholder }),
+                h('button', { className: 'pp-btn', onClick: addNote }, t.noteAdd)),
+            ]),
           ]),
         ]),
       ];
@@ -754,7 +1073,11 @@ window.__ModuleLoader__.load({
 
     function NewModal({ data, setData, onClose, toast, t, cfg }) {
       const [f, setF] = useState({ goal: '', type: cfg.typesOrder[0], path: '', input: '', output: '', edge: '' });
-      const [acc, setAcc] = useState(['']);
+      const [acc, setAcc] = useState(() => buildChecklistFull({ type: cfg.typesOrder[0] }, cfg, data));
+      function pickType(v) {
+        setF({ ...f, type: v });
+        setAcc(buildChecklistFull({ type: v }, cfg, data));
+      }
       function save() {
         if (!f.goal.trim()) return toast(t.goalEmpty);
         const accept = acc.map(a => a.trim()).filter(Boolean);
@@ -776,7 +1099,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'pp-f' }, h('label', null, t.goalLabel),
             h('input', { type: 'text', value: f.goal, onChange: e => setF({ ...f, goal: e.target.value }), placeholder: t.goalPlaceholder })),
           h('div', { className: 'pp-f' }, h('label', null, t.typeLabel),
-            h('select', { value: f.type, onChange: e => setF({ ...f, type: e.target.value }), style: { width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(127,127,127,.35)', background: 'transparent', color: 'inherit', font: 'inherit' } },
+            h('select', { value: f.type, onChange: e => pickType(e.target.value), style: { width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(127,127,127,.35)', background: 'transparent', color: 'inherit', font: 'inherit' } },
               cfg.typesOrder.map(tp => h('option', { key: tp, value: tp }, tp)))),
           h('div', { className: 'pp-f' }, h('label', null, t.pathLabel),
             h('input', { type: 'text', value: f.path, onChange: e => setF({ ...f, path: e.target.value }), placeholder: t.pathPlaceholder })),
@@ -788,12 +1111,73 @@ window.__ModuleLoader__.load({
             acc.map((a, i) => h('div', { key: i, className: 'pp-acc' },
               h('input', { type: 'text', value: a, onChange: e => setAcc(acc.map((x, j) => j === i ? e.target.value : x)) }),
               h('button', { className: 'pp-x', onClick: () => setAcc(acc.filter((_, j) => j !== i)), title: t.delRow }, '✕'))),
-            h('button', { className: 'pp-btn', onClick: () => setAcc([...acc, '']) }, t.addRow)),
+            h('button', { className: 'pp-btn', onClick: () => setAcc([...acc, '']) }, t.addRow),
+            h('button', { className: 'pp-btn', onClick: () => setAcc(buildChecklistFull({ type: f.type }, cfg, data)), title: t.tplApply }, t.tplApply)),
           h('div', { className: 'pp-f' }, h('label', null, t.edgeLabel),
             h('textarea', { value: f.edge, onChange: e => setF({ ...f, edge: e.target.value }) })),
           h('div', { className: 'pp-row' },
             h('button', { className: 'pp-btn primary', onClick: save }, t.saveCard),
             h('button', { className: 'pp-btn', onClick: onClose }, t.cancelCard)),
+        ]));
+    }
+
+    /* ---------- 成品库：归档站的单子 = 做过的工具，可登记用法、一键派生 ---------- */
+    function ShelfModal({ data, setData, onClose, toast, t, cfg }) {
+      const lastKey = cfg.stations[cfg.stations.length - 1].key;
+      const firstKey = cfg.stations[0].key;
+      const done = data.items.filter(it => it.station === lastKey);
+      const [editId, setEditId] = useState(null);
+      const [useDraft, setUseDraft] = useState('');
+      function saveUse(it) {
+        it.product = { use: useDraft.trim().slice(0, 300), at: new Date().toISOString() };
+        setData({ ...data, items: [...data.items] });
+        setEditId(null);
+        toast(t.saved);
+      }
+      function spawn(it) {
+        data.items.push({
+          id: 'i' + Date.now(), goal: it.goal, type: it.type || cfg.typesOrder[0],
+          path: it.path || '', station: firstKey,
+          date: new Date().toISOString().slice(0, 10),
+          since: new Date().toISOString(),
+          input: it.input || '', output: it.output || '', edge: it.edge || '',
+          accept: [], questions: [], checks: {}, done: false,
+          notes: [{ at: new Date().toISOString(), text: t.shelfFrom + '「' + it.goal + '」' }],
+        });
+        setData({ ...data, items: [...data.items] });
+        toast(t.shelfSpawned);
+      }
+      return h('div', { className: 'pp-modal', onClick: e => { if (e.target === e.currentTarget) onClose(); } },
+        h('div', { className: 'pp-sheet' }, [
+          h('h2', null, t.shelfTitle),
+          done.length ? h('div', { className: 'pp-shelf-list' }, done.map(it =>
+            h('div', { key: it.id, className: 'pp-shelf-item' }, [
+              h('div', { className: 'pp-shelf-head' }, [
+                h('b', null, it.goal),
+                h('span', { className: 'pp-shelf-date' }, [
+                  it.date,
+                  data.items.filter(x => x.basedOn === it.id).length
+                    ? ' · ' + t.shelfDerived(data.items.filter(x => x.basedOn === it.id).length)
+                    : null,
+                ]),
+              ]),
+              it.path ? h('div', { className: 'pp-shelf-path' }, it.path) : h('div', { className: 'pp-shelf-path dim' }, t.shelfNoPath),
+              editId === it.id
+                ? h('div', { className: 'pp-shelf-edit' }, [
+                    h('textarea', { value: useDraft, onChange: e => setUseDraft(e.target.value), placeholder: t.shelfUsePlaceholder }),
+                    h('div', { className: 'pp-row' },
+                      h('button', { className: 'pp-btn primary', onClick: () => saveUse(it) }, t.shelfSaveUse),
+                      h('button', { className: 'pp-btn', onClick: () => setEditId(null) }, t.cancelCard)),
+                  ])
+                : [
+                    it.product && it.product.use ? h('div', { className: 'pp-shelf-use' }, it.product.use) : null,
+                    h('div', { className: 'pp-row' }, [
+                      h('button', { className: 'pp-btn', onClick: () => { setEditId(it.id); setUseDraft(it.product && it.product.use || ''); } }, t.shelfRegister),
+                      h('button', { className: 'pp-btn primary', onClick: () => spawn(it) }, t.shelfSpawn),
+                    ]),
+                  ],
+            ]))) : h('div', { className: 'pp-shelf-empty' }, t.shelfEmpty),
+          h('div', { className: 'pp-row' }, h('button', { className: 'pp-btn', onClick: onClose }, t.cancelCard)),
         ]));
     }
 
@@ -829,7 +1213,7 @@ window.__ModuleLoader__.load({
       const [data, setData] = useState(() => loadData(cfg));
       const [view, setView] = useState(loadView);
       const [drawerId, setDrawerId] = useState(null);
-      const [modal, setModal] = useState(false);
+      const [modal, setModal] = useState(null); // 'new' 建单 | 'shelf' 成品库
       const [banner, setBanner] = useState(() => {
         try { return !localStorage.getItem('pipeline-panel-banner-off'); } catch (e) { return true; }
       });
@@ -936,7 +1320,8 @@ window.__ModuleLoader__.load({
         h('div', { className: 'pp-header' }, [
           h('h1', null, t.title, h('small', null, cfg.stations.map(s => s.name).join(' → '))),
           view === 'ai' ? [
-            h('button', { key: 'n', className: 'pp-btn primary', onClick: () => setModal(true) }, t.newCard),
+            h('button', { key: 'n', className: 'pp-btn primary', onClick: () => setModal('new') }, t.newCard),
+            h('button', { key: 's', className: 'pp-btn', onClick: () => setModal('shelf') }, t.shelfBtn),
             h('button', { key: 'e', className: 'pp-btn', onClick: exportJson }, t.exportData),
             h('button', { key: 'i', className: 'pp-btn', onClick: () => document.getElementById('pp-import').click() }, t.importData),
             h('input', { key: 'f', type: 'file', id: 'pp-import', accept: '.json', style: { display: 'none' }, onChange: importJson }),
@@ -957,11 +1342,56 @@ window.__ModuleLoader__.load({
           ? h(UserView, { data, toast, t, cfg, name })
           : h(Board, { data, setData, openDetail: setDrawerId, toast, t, cfg }),
         drawerId ? h(Drawer, { data, setData, id: drawerId, onClose: () => setDrawerId(null), toast, t, cfg }) : null,
-        modal ? h(NewModal, { data, setData, onClose: () => setModal(false), toast, t, cfg }) : null,
+        modal === 'new' ? h(NewModal, { data, setData, onClose: () => setModal(null), toast, t, cfg }) : null,
+        modal === 'shelf' ? h(ShelfModal, { data, setData, onClose: () => setModal(null), toast, t, cfg }) : null,
         msg ? h('div', { className: 'pp-toast' }, [
           msg.text,
           msg.undo ? h('button', { className: 'pp-toast-undo', onClick: () => { const u = msg.undo; clearTimeout(timer.current); setMsg(''); u(); } }, t.undo) : null,
         ]) : null,
+      ]);
+    }
+
+    /** 贴右边缘的流水线悬浮钮：AI 推单时圆点上的数会变，点开看各站明细 */
+    function SideCard({ t, cfg }) {
+      const [items, setItems] = useState(null);
+      const [open, setOpen] = useState(false);
+      useEffect(() => {
+        let alive = true;
+        const pull = () => pullState(j => { if (alive && j.data && Array.isArray(j.data.items)) setItems(j.data.items); });
+        pull();
+        const iv = setInterval(pull, 5000);
+        return () => { alive = false; clearInterval(iv); };
+      }, []);
+      const lastKey = cfg.stations[cfg.stations.length - 1].key;
+      const active = items ? items.filter(it => normSt(it.station, cfg) !== lastKey) : [];
+      if (!items || !active.length) return null;
+      const cnt = k => active.filter(it => normSt(it.station, cfg) === k).length;
+      const card = h('div', { className: 'pp-side-card' }, [
+        h('div', { className: 'pp-side-head' }, [
+          h('span', { className: 'pp-side-title' }, t.dockTitle),
+          h('button', { className: 'pp-side-x', onClick: () => setOpen(false), title: t.dockTitle }, '›'),
+        ]),
+        cfg.stations.filter(s => s.key !== lastKey).map(s =>
+          h('div', { key: s.key, className: 'pp-side-row' + (cnt(s.key) ? '' : ' dim') }, [
+            h('span', { className: 'pp-side-num' }, cnt(s.key)),
+            h('span', null, s.name),
+          ])),
+        h('div', { className: 'pp-side-list' }, active.map(it => {
+          const st = cfg.stations.find(s => s.key === normSt(it.station, cfg));
+          const days = Math.floor((Date.now() - new Date(it.since || it.date || Date.now())) / 864e5);
+          return h('div', { key: it.id, className: 'pp-side-item' }, [
+            h('span', { className: 'pp-side-st', style: { '--st-color': st ? st.color : '#3b82f6' } }, st ? st.name : it.station),
+            h('span', { className: 'pp-side-goal' }, it.goal),
+            days >= 3 ? h('span', { className: 'pp-stall' + (days >= 7 ? ' hot' : '') }, days + t.stallSuffix) : null,
+          ]);
+        })),
+      ]);
+      return h('div', { className: 'pp-side' }, open ? [
+        card,
+        h('div', { key: 'pill', className: 'pp-side-pill', onClick: () => setOpen(false) }, '›'),
+      ] : [
+        h('div', { key: 'pill', className: 'pp-side-pill', onClick: () => setOpen(true), title: t.dockTitle },
+          h('b', null, active.length), '⚡'),
       ]);
     }
 
@@ -987,6 +1417,7 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('main', () => ctx.slots.register({
           name: 'main', key: 'pipeline-panel', id: 'pipeline-panel',
         }, () => h(Panel, { t, cfg, name })));
+        // SideCard（右缘悬浮钮）按用户要求下线：功能代码保留，不注入
       },
     };
   },
