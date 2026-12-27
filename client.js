@@ -144,7 +144,9 @@ window.__ModuleLoader__.load({
         firstDemo: '用示例看看', firstBlank: '空白开始',
         firstDemoLoaded: '示例单子放好了，点开看看，不合意就删', firstBlankLoaded: '空看板，右上「＋ 新需求单」开第一单',
         gateBlocked: '验收项没勾完，单子不许归档——勾完再推',
+        archFolded: ' 单已归档 · 点开展开', archUnfold: '◂ 收起归档',
         peek: '详情 ▸', delCardTitle: '删掉这一单', delCard: '删除', delCardDone: '删掉了——后悔还来得及', undo: '撤销',
+        searchPh: '搜单子——标题、类型、路径都行',
         // 示例单子（首次打开时的演示数据）
         seed: [
           { goal: '每天自动把周报模板填好，替代手敲复制粘贴', type: 'python脚本', path: 'scripts/weekly-report.py',
@@ -200,7 +202,9 @@ window.__ModuleLoader__.load({
         firstDemo: 'Load demo cards', firstBlank: 'Start blank',
         firstDemoLoaded: 'Demo cards loaded — open one, delete anytime', firstBlankLoaded: 'Empty board — "＋ New card" at the top right starts the first one',
         gateBlocked: 'Acceptance items unticked — no shipping until they are all ticked',
+        archFolded: ' archived — click to expand', archUnfold: '◂ Fold away',
         peek: 'Details ▸', delCardTitle: 'Delete this card', delCard: 'Delete', delCardDone: 'Deleted — undo while it lasts', undo: 'Undo',
+        searchPh: 'Search cards — title, type, or path',
         seed: [
           { goal: 'Fill the weekly report template automatically every day', type: 'Python script', path: 'scripts/weekly-report.py',
             input: 'Template path and this week\'s work log (txt or CLI args).', output: 'Filled report file with a date suffix, same directory.',
@@ -369,6 +373,12 @@ window.__ModuleLoader__.load({
 .pp-fc p { margin: 0 0 18px; font-size: 14px; opacity: .8; line-height: 1.6; }
 .pp-toast-undo { margin-left: 10px; border: none; background: transparent; color: #4f8ef7; cursor: pointer; font: inherit; font-weight: bold; padding: 0; }
 .pp-empty { color: var(--dsw-alias-label-primary, #1f2937); font-size: 13px; text-align: center; padding: 18px 0;  opacity: .78; animation: pp-fade .3s ease backwards; }
+.pp-arch-toggle { border: 1px dashed var(--dsw-alias-border-secondary, rgba(127,127,127,.4)); border-radius: 8px; padding: 10px 0; text-align: center; font-size: 13px; color: var(--dsw-alias-label-primary, #1f2937); opacity: .85; cursor: pointer; animation: pp-fade .3s ease backwards; user-select: none; }
+.pp-arch-toggle:hover { opacity: 1; }
+.pp-arch-toggle.unfold { margin-bottom: 8px; }
+.pp-search { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+.pp-search input { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,.4)); border-radius: 8px; background: var(--dsw-alias-bg-secondary, transparent); color: var(--dsw-alias-label-primary, #1f2937); font-size: 13px; outline: none; }
+.pp-search input:focus { border-color: var(--dsw-alias-border-primary, rgba(127,127,127,.7)); }
 .pp-veil { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 90; animation: pp-fade .2s ease backwards; }
 .pp-drawer { position: fixed; top: 88px; right: 0; bottom: 0; width: 480px; max-width: 92vw; background: var(--dsw-alias-bg-layer-1, #fff); color: var(--dsw-alias-label-primary, #1f2937); border-left: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.3)); box-shadow: -8px 0 24px rgba(0,0,0,.18); z-index: 91; display: flex; flex-direction: column; animation: pp-slide-in .26s cubic-bezier(.22,1,.36,1) backwards; }
 .pp-drawer-head { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.2)); }
@@ -541,8 +551,20 @@ window.__ModuleLoader__.load({
         h('div', { className: 'pp-bar', style: { display: 'block', marginBottom: 0 } }, h('i', { style: { width: pct + '%' } })),
       ]);
     }
-    function Col({ st, data, setData, toast, t, cfg, openDetail }) {
-      const items = data.items.filter(i => i.station === st.key);
+    function Col({ st, data, setData, toast, t, cfg, openDetail, kw }) {
+      const items = data.items.filter(i => i.station === st.key
+        && (!kw || [i.goal, i.type, i.path, i.input, i.output].some(x => String(x || '').toLowerCase().indexOf(kw) >= 0)));
+      const isArch = cfg.stations.indexOf(st) === cfg.stations.length - 1;
+      // 归档站可收纳：状态落 localStorage，重开面板仍记住
+      const [folded, setFolded] = useState(() => {
+        try { return localStorage.getItem('pipeline-panel-arch-folded') === '1'; } catch (e) { return false; }
+      });
+      function toggleFold() {
+        setFolded(f => {
+          try { localStorage.setItem('pipeline-panel-arch-folded', f ? '0' : '1'); } catch (e) {}
+          return !f;
+        });
+      }
       return h('div', {
         className: 'pp-col',
         onDragOver: e => { e.preventDefault(); e.currentTarget.classList.add('dragover'); },
@@ -558,13 +580,28 @@ window.__ModuleLoader__.load({
           h('span', { className: 'pp-no', style: { background: st.color } }, cfg.stations.indexOf(st) + 1),
           st.name, h('span', { className: 'pp-count' }, items.length + t.countCards)),
         h('div', { className: 'pp-col-sub' }, st.hint),
-        items.length ? items.map(it => h(KCard, { key: it.id, it, openDetail, t, cfg }))
-          : h('div', { className: 'pp-empty' }, t.noCards),
+        isArch && folded
+          ? h('div', { key: 'fold', className: 'pp-arch-toggle', onClick: toggleFold, title: t.archUnfold },
+              items.length ? items.length + t.archFolded : t.noCards)
+          : [
+              isArch && items.length ? h('div', { key: 'unfold', className: 'pp-arch-toggle unfold', onClick: toggleFold }, t.archUnfold) : null,
+              items.length ? items.map(it => h(KCard, { key: it.id, it, openDetail, t, cfg }))
+                : h('div', { className: 'pp-empty' }, t.noCards),
+            ],
       ]);
     }
     function Board({ data, setData, openDetail, toast, t, cfg }) {
-      return h('div', { className: 'pp-board' },
-        cfg.stations.map(st => h(Col, { key: st.key, st, data, setData, toast, t, cfg, openDetail })));
+      // 看板过滤：关键词匹配标题/类型/路径/输入输出，空串即全量
+      const [q, setQ] = useState('');
+      const kw = q.trim().toLowerCase();
+      return h('div', { className: 'pp-board-wrap' }, [
+        h('div', { className: 'pp-search' }, [
+          h('input', { value: q, onChange: e => setQ(e.target.value), placeholder: t.searchPh }),
+          q ? h('button', { className: 'pp-x', onClick: () => setQ(''), title: '×' }, '×') : null,
+        ]),
+        h('div', { className: 'pp-board' },
+          cfg.stations.map(st => h(Col, { key: st.key, st, data, setData, toast, t, cfg, openDetail, kw }))),
+      ]);
     }
 
     function Drawer({ data, setData, id, onClose, toast, t, cfg }) {
@@ -773,6 +810,16 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         try { localStorage.setItem('pipeline-panel-view', view); } catch (e) {}
       }, [view]);
+      // Esc 一按：抽屉、新建弹层，谁开着关谁
+      useEffect(() => {
+        function onKey(ev) {
+          if (ev.key !== 'Escape') return;
+          setModal(false);
+          setDrawerId(null);
+        }
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, []);
       function toast(m, undo) {
         setMsg({ text: m, undo });
         clearTimeout(timer.current);
