@@ -144,7 +144,7 @@ window.__ModuleLoader__.load({
         firstDemo: '用示例看看', firstBlank: '空白开始',
         firstDemoLoaded: '示例单子放好了，点开看看，不合意就删', firstBlankLoaded: '空看板，右上「＋ 新需求单」开第一单',
         gateBlocked: '验收项没勾完，单子不许归档——勾完再推',
-        archFolded: ' 单已归档 · 点开展开', archUnfold: '◂ 收起归档',
+        archFolded: ' 单已归档 · 点开展开', archUnfold: '收起归档', archFold: '点此收起归档',
         peek: '详情 ▸', delCardTitle: '删掉这一单', delCard: '删除', delCardDone: '删掉了——后悔还来得及', undo: '撤销',
         shelfBtn: '成品库', shelfTitle: '成品库——做过的工具都在这儿', shelfEmpty: '归档站还空着，交付一单它就会出现在这儿',
         shelfUsePlaceholder: '这个工具怎么用、代码在哪、注意什么，一句话', shelfRegister: '登记用法', shelfSaveUse: '保存用法',
@@ -221,7 +221,7 @@ window.__ModuleLoader__.load({
         firstDemo: 'Load demo cards', firstBlank: 'Start blank',
         firstDemoLoaded: 'Demo cards loaded — open one, delete anytime', firstBlankLoaded: 'Empty board — "＋ New card" at the top right starts the first one',
         gateBlocked: 'Acceptance items unticked — no shipping until they are all ticked',
-        archFolded: ' archived — click to expand', archUnfold: '◂ Fold away',
+        archFolded: ' archived — click to expand', archUnfold: 'Fold away', archFold: 'Click to fold',
         peek: 'Details ▸', delCardTitle: 'Delete this card', delCard: 'Delete', delCardDone: 'Deleted — undo while it lasts', undo: 'Undo',
         shelfBtn: 'Shelf', shelfTitle: 'Product Shelf — every tool you shipped', shelfEmpty: 'Nothing archived yet — ship a card and it lands here',
         shelfUsePlaceholder: 'How to use it, where the code lives, what to watch out for', shelfRegister: 'Add usage note', shelfSaveUse: 'Save note',
@@ -398,7 +398,8 @@ window.__ModuleLoader__.load({
     /* ---------- 样式 ---------- */
     const css = `
     .pp-wrap { height: auto; max-height: none; min-height: 0; overflow: visible; box-sizing: border-box; max-width: 1200px; margin: 0 auto; padding: 18px 20px 60px; color: var(--dsw-alias-label-primary, #1f2937); font-size: 14px; animation: pp-fade .25s ease backwards; scroll-behavior: smooth; }
-.pp-wrap.pp-user { max-width: 860px; }
+.pp-wrap.pp-user { max-width: 860px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.pp-board-wrap { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 2px 8px; }
 .pp-card { background: var(--dsw-alias-bg-layer-1, rgba(127,127,127,.07)); border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.25)); border-radius: 14px; padding: 14px 18px; }
 .pp-hello { font-size: 15px; margin-bottom: 16px; border: 1px solid rgba(79,142,247,.4); background: linear-gradient(120deg, rgba(79,142,247,.14), rgba(139,92,246,.10)); }
 .pp-ask { margin-bottom: 20px; }
@@ -417,12 +418,13 @@ window.__ModuleLoader__.load({
 .pp-copy { margin-top: 10px; }
 .pp-copy pre { background: var(--dsw-alias-bg-layer-2, rgba(127,127,127,.08)); border: 1px dashed var(--dsw-alias-border-l2, rgba(127,127,127,.35)); border-radius: 8px; padding: 10px 12px; font-size: 13px; white-space: pre-wrap; font-family: inherit; margin: 0 0 8px; }
 .pp-h2 { font-size: 15px; color: var(--dsw-alias-label-primary, #1f2937); margin: 4px 0 10px; font-weight: normal;  opacity: .78; }
-.pp-grp { display: inline-block; margin: 6px 0 12px; padding: 6px 16px; border-radius: 999px; border: 1px dashed var(--dsw-alias-border-l2, rgba(127,127,127,.35)); color: var(--dsw-alias-label-primary, #1f2937); font-size: 13px; opacity: .78; cursor: pointer; user-select: none; transition: opacity .2s ease, border-color .2s ease, color .2s ease; }
+.pp-grp { display: inline-flex; align-items: center; gap: 7px; margin: 6px 0 12px; padding: 7px 16px; border-radius: 999px; border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.35)); background: var(--dsw-alias-bg-layer-1, rgba(127,127,127,.08)); color: var(--dsw-alias-label-primary, #1f2937); font-size: 13px; cursor: pointer; user-select: none; transition: background .2s ease, border-color .2s ease, box-shadow .2s ease; }
+.pp-grp:hover { background: var(--dsw-alias-bg-layer-2, rgba(127,127,127,.14)); box-shadow: 0 1px 6px rgba(0,0,0,.1); }
 .pp-grp:hover { opacity: 1; border-color: #4f8ef7; color: #4f8ef7; }
     .pp-ucard { position: relative; overflow: hidden; background: var(--dsw-alias-bg-layer-1, rgba(127,127,127,.07)); border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.25)); border-radius: 14px; padding: 13px 18px 13px 22px; margin-bottom: 12px; cursor: pointer; transition: border-color .2s ease, box-shadow .25s ease, transform .2s ease, background-color .2s ease; }
     .pp-ucard.pp-reveal { opacity: 0; transform: translateY(18px); transition: opacity .38s ease, transform .5s cubic-bezier(.22,1,.36,1), border-color .2s ease, box-shadow .25s ease, background-color .2s ease; }
     .pp-ucard.pp-reveal.pp-in { opacity: 1; transform: none; }
-.pp-detail { background: var(--dsw-alias-bg-layer-1, rgba(127,127,127,.07)); border: 1px solid var(--st-color, #4f8ef7); border-radius: 14px; padding: 16px 18px; margin-bottom: 10px; animation: pp-fade-up .28s cubic-bezier(.22,1,.36,1); }
+.pp-detail { background: var(--dsw-alias-bg-layer-1, rgba(127,127,127,.07)); border: 1px solid rgba(245,158,11,.85); box-shadow: 0 0 12px rgba(245,158,11,.22); border-radius: 14px; padding: 16px 18px; margin-bottom: 10px; animation: pp-fade-up .28s cubic-bezier(.22,1,.36,1); }
 .pp-ucard::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--st-color, #3b82f6); transition: width .2s ease; }
 .pp-ucard:hover { border-color: var(--st-color, #3b82f6); box-shadow: 0 6px 20px rgba(0,0,0,.13); transform: translateY(-2px); }
 .pp-ucard:active { transform: translateY(0) scale(.995); }
@@ -496,9 +498,14 @@ window.__ModuleLoader__.load({
 .pp-fc p { margin: 0 0 18px; font-size: 14px; opacity: .8; line-height: 1.6; }
 .pp-toast-undo { margin-left: 10px; border: none; background: transparent; color: #4f8ef7; cursor: pointer; font: inherit; font-weight: bold; padding: 0; }
 .pp-empty { color: var(--dsw-alias-label-primary, #1f2937); font-size: 13px; text-align: center; padding: 18px 0;  opacity: .78; animation: pp-fade .3s ease backwards; }
-.pp-arch-toggle { border: 1px dashed var(--dsw-alias-border-secondary, rgba(127,127,127,.4)); border-radius: 8px; padding: 10px 0; text-align: center; font-size: 13px; color: var(--dsw-alias-label-primary, #1f2937); opacity: .85; cursor: pointer; animation: pp-fade .3s ease backwards; user-select: none; }
-.pp-arch-toggle:hover { opacity: 1; }
+.pp-arch-toggle { display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.35)); background: var(--dsw-alias-bg-layer-1, rgba(127,127,127,.08)); border-radius: 8px; padding: 9px 0; text-align: center; font-size: 13px; color: var(--dsw-alias-label-primary, #1f2937); cursor: pointer; user-select: none; transition: background .2s ease, border-color .2s ease, box-shadow .2s ease; animation: pp-fade .3s ease backwards; }
+.pp-arch-toggle:hover { background: var(--dsw-alias-bg-layer-2, rgba(127,127,127,.14)); box-shadow: 0 1px 6px rgba(0,0,0,.1); }
 .pp-arch-toggle.unfold { margin-bottom: 8px; }
+.pp-chev { display: inline-block; font-size: 11px; line-height: 1; opacity: .72; transition: transform .28s cubic-bezier(.22,1,.36,1); }
+.pp-chev.open { transform: rotate(90deg); }
+.pp-fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .32s cubic-bezier(.22,1,.36,1), opacity .26s ease; }
+.pp-fold.open { grid-template-rows: 1fr; opacity: 1; }
+.pp-fold-in { min-height: 0; overflow: hidden; }
 .pp-search { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
 .pp-search input { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,.4)); border-radius: 8px; background: var(--dsw-alias-bg-secondary, transparent); color: var(--dsw-alias-label-primary, #1f2937); font-size: 13px; outline: none; }
 .pp-search input:focus { border-color: var(--dsw-alias-border-primary, rgba(127,127,127,.7)); }
@@ -572,12 +579,15 @@ window.__ModuleLoader__.load({
     // 连同用户正在输入的答案一起卸载重建。
     function UCard({ it, toast, t, cfg, name, lastKey, stOf }) {
       const cardRef = useRef(null);
+      // 入场动画状态由 React 管：直接 add('pp-in') 会在 det 翻转重渲染时
+      // 被 JSX className 整体重写冲掉，卡片闪回入场前（点开就「缩没」）。
+      const [inView, setInView] = useState(false);
       useEffect(() => {
         const el = cardRef.current;
         if (!el) return;
-        if (typeof IntersectionObserver === 'undefined') { el.classList.add('pp-in'); return; }
+        if (typeof IntersectionObserver === 'undefined') { setInView(true); return; }
         const ob = new IntersectionObserver(es => es.forEach(e => {
-          if (e.isIntersecting) { e.target.classList.add('pp-in'); ob.unobserve(e.target); }
+          if (e.isIntersecting) { setInView(true); ob.unobserve(e.target); }
         }), { rootMargin: '0px 0px -6% 0px' });
         ob.observe(el);
         return () => ob.disconnect();
@@ -608,7 +618,7 @@ window.__ModuleLoader__.load({
         setFbBox(true);
       }
       return [
-        h('div', { key: 'c' + it.id, ref: cardRef, className: 'pp-ucard pp-reveal', style: { '--st-color': st ? st.color : '#3b82f6' }, onClick: () => setDet(!det) }, [
+        h('div', { key: 'c' + it.id, ref: cardRef, className: 'pp-ucard pp-reveal' + (inView ? ' pp-in' : '') + (det ? ' det-open' : ''), style: { '--st-color': st ? st.color : '#3b82f6' }, onClick: () => setDet(!det) }, [
           h('div', { className: 'g' }, it.goal),
           h('div', { className: 's' },
             h(StationTag, { st, name: it.station }),
@@ -649,6 +659,22 @@ window.__ModuleLoader__.load({
       ];
     }
 
+    // 面板嵌在宿主页里，外层滚动不可靠：给 wrap 设「视口剩余高度」的内层滚动。
+    // 挂载时按顶边实际位置量一次，窗口缩放时重算；高度塌了或被裁都是它没跑。
+    function useFitScroll(ref) {
+      useEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        function fit() {
+          const r = el.getBoundingClientRect();
+          el.style.maxHeight = Math.max(240, window.innerHeight - r.top - 18) + 'px';
+        }
+        fit();
+        window.addEventListener('resize', fit);
+        return () => window.removeEventListener('resize', fit);
+      }, []);
+    }
+
     function UserView({ data, toast, t, cfg, name }) {
       // 内层原生滚动保留（惯性手感），但高度不按整屏算：嵌在聊天页里时
       // 100vh 会让面板底部永远被裁掉（滚不动的假象）。挂载后按面板顶边的
@@ -661,13 +687,15 @@ window.__ModuleLoader__.load({
         .sort((a, b) => cfg.stations.findIndex(s => s.key === normSt(a.station, cfg)) - cfg.stations.findIndex(s => s.key === normSt(b.station, cfg)));
       const done = data.items.filter(it => normSt(it.station, cfg) === lastKey).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       const [showDone, setShowDone] = useState(false);
+      const wrapRef = useRef(null);
+      useFitScroll(wrapRef);
       function stOf(it) { return cfg.stations.find(s => s.key === normSt(it.station, cfg)); }
       function genNeed() {
         if (!need.trim()) return toast(t.needEmpty);
         setNeedOut(t.needHeader.replace('{name}', name) + need.trim() + t.needTail);
         setNeedBox(true);
       }
-      return h('div', { className: 'pp-wrap pp-user' }, [
+      return h('div', { ref: wrapRef, className: 'pp-wrap pp-user' }, [
         h('div', { className: 'pp-card pp-hello' },
           t.hello1, h('b', null, t.hello2), t.hello3),
         h('div', { className: 'pp-capbar' }, (() => {
@@ -700,8 +728,10 @@ window.__ModuleLoader__.load({
           : h('div', { className: 'pp-empty' }, t.noneActive),
         done.length ? [
           h('div', { key: 'grp', className: 'pp-grp' + (showDone ? ' open' : ''), onClick: () => setShowDone(!showDone) },
-            (showDone ? t.expander : t.collapser) + t.shipped + done.length + t.shippedSuffix),
-          showDone ? h('div', { key: 'doneList' }, done.map(it => h(UCard, { key: it.id, it, toast, t, cfg, name, lastKey, stOf }))) : null,
+            h('span', { className: 'pp-chev' + (showDone ? ' open' : '') }, '▸'),
+            t.shipped + done.length + t.shippedSuffix),
+          h('div', { key: 'doneFold', className: 'pp-fold' + (showDone ? ' open' : '') },
+            h('div', { className: 'pp-fold-in' }, done.map(it => h(UCard, { key: it.id, it, toast, t, cfg, name, lastKey, stOf })))),
         ] : null,
       ]);
     }
@@ -764,21 +794,23 @@ window.__ModuleLoader__.load({
           h('span', { className: 'pp-no', style: { background: st.color } }, cfg.stations.indexOf(st) + 1),
           st.name, h('span', { className: 'pp-count' }, (isWip ? items.length + '/' + WIP_LIMIT + ' · ' : '') + items.length + t.countCards)),
         h('div', { className: 'pp-col-sub' }, st.hint),
-        isArch && folded
-          ? h('div', { key: 'fold', className: 'pp-arch-toggle', onClick: toggleFold, title: t.archUnfold },
-              items.length ? items.length + t.archFolded : t.noCards)
-          : [
-              isArch && items.length ? h('div', { key: 'unfold', className: 'pp-arch-toggle unfold', onClick: toggleFold }, t.archUnfold) : null,
-              items.length ? items.map(it => h(KCard, { key: it.id, it, openDetail, t, cfg, data }))
-                : h('div', { className: 'pp-empty' }, t.noCards),
-            ],
+        isArch ? h('div', { key: 'fold', className: 'pp-arch-toggle' + (folded ? '' : ' unfold'), onClick: toggleFold, title: folded ? t.archUnfold : t.archFold },
+            h('span', { className: 'pp-chev' + (folded ? '' : ' open') }, '▸'),
+            folded ? (items.length ? items.length + t.archFolded : t.noCards) : t.archFold)
+          : null,
+        h('div', { key: 'archfold', className: 'pp-fold' + (isArch && folded ? '' : ' open') },
+          h('div', { className: 'pp-fold-in' },
+            items.length ? items.map(it => h(KCard, { key: it.id, it, openDetail, t, cfg, data }))
+              : h('div', { className: 'pp-empty' }, t.noCards))),
       ]);
     }
     function Board({ data, setData, openDetail, toast, t, cfg }) {
       // 看板过滤：关键词匹配标题/类型/路径/输入输出，空串即全量
       const [q, setQ] = useState('');
       const kw = q.trim().toLowerCase();
-      return h('div', { className: 'pp-board-wrap' }, [
+      const boardRef = useRef(null);
+      useFitScroll(boardRef);
+      return h('div', { ref: boardRef, className: 'pp-board-wrap' }, [
         h('div', { className: 'pp-search' }, [
           h('input', { value: q, onChange: e => setQ(e.target.value), placeholder: t.searchPh }),
           q ? h('button', { className: 'pp-x', onClick: () => setQ(''), title: '×' }, '×') : null,
