@@ -1,6 +1,6 @@
 {
   "name": "dsh-pipeline-panel",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "五站流水线看板：需求、雏形、自测、修改、归档；站点与自检清单可配置。A five-station pipeline kanban panel for DeepSeek Harness.",
   "keywords": [
     "dsh",
@@ -12,8 +12,13 @@
   ],
   "author": "jiuchen2026",
   "license": "MIT",
-  "repository": { "type": "git", "url": "git+https://github.com/jiuchen2026/dsh-pipeline-panel.git" },
-  "bugs": { "url": "https://github.com/jiuchen2026/dsh-pipeline-panel/issues" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jiuchen2026/dsh-pipeline-panel.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jiuchen2026/dsh-pipeline-panel/issues"
+  },
   "homepage": "https://github.com/jiuchen2026/dsh-pipeline-panel#readme",
   "engines": {
     "node": ">=20",
@@ -28,13 +33,24 @@
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
-  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "docs", "icon.svg"],
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
     }
   }
 }
