@@ -74,7 +74,7 @@ function applyOp(state, op) {
     if (!op.goal || !String(op.goal).trim()) return { ok: false, error: 'addCard needs goal' };
     const stations = state.stations || DEFAULT_STATIONS;
     const it = {
-      id: 'a' + Date.now(),
+      id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       goal: String(op.goal).trim().slice(0, 200),
       type: op.type ? String(op.type).slice(0, 40) : '工具',
       path: op.path ? String(op.path).slice(0, 200) : '',
@@ -98,6 +98,7 @@ function applyOp(state, op) {
     const to = op.to || nextStation(state.stations, it.station);
     if (!to) return { ok: false, error: 'already at last station' };
     const stations = state.stations || DEFAULT_STATIONS;
+    if (!stations.includes(to)) return { ok: false, error: 'unknown station: ' + to };
     const isFinal = stations.indexOf(to) === stations.length - 1;
     if (isFinal) {
       const acc = it.accept || [];
