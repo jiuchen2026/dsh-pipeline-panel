@@ -39,8 +39,8 @@ function readState() {
   try {
     const raw = JSON.parse(readFileSync(statePath(), 'utf8'));
     // 兼容旧快照（纯 data）：视为 rev 0
-    if (typeof raw.rev !== 'number') return { rev: 0, savedAt: raw.savedAt || null, stations: null, data: raw };
-    return { rev: raw.rev, savedAt: raw.savedAt || null, stations: Array.isArray(raw.stations) ? raw.stations : null, data: raw.data };
+    if (typeof raw.rev !== 'number') return { rev: 0, savedAt: raw.savedAt || null, stations: null, templates: null, data: raw };
+    return { rev: raw.rev, savedAt: raw.savedAt || null, stations: Array.isArray(raw.stations) ? raw.stations : null, templates: raw.templates && typeof raw.templates === 'object' ? raw.templates : null, data: raw.data };
   } catch (e) {
     return null; // 没有文件或读不了：空状态，等第一次写入
   }
@@ -73,8 +73,9 @@ function applyOp(state, op) {
   if (kind === 'addCard') {
     if (!op.goal || !String(op.goal).trim()) return { ok: false, error: 'addCard needs goal' };
     const stations = state.stations || DEFAULT_STATIONS;
+    const nid = 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const it = {
-      id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      id: nid,
       goal: String(op.goal).trim().slice(0, 200),
       type: op.type ? String(op.type).slice(0, 40) : '工具',
       path: op.path ? String(op.path).slice(0, 200) : '',
@@ -85,8 +86,16 @@ function applyOp(state, op) {
       output: op.output ? String(op.output).slice(0, 500) : '',
       edge: op.edge ? String(op.edge).slice(0, 500) : '',
       accept: Array.isArray(op.accept) ? op.accept.map(a => String(a).slice(0, 200)) : [],
+      basedOn: op.basedOn ? String(op.basedOn).slice(0, 40) : '',
+      doing: op.doing ? String(op.doing).trim().slice(0, 120) : '',
+      dependsOn: Array.isArray(op.dependsOn) ? op.dependsOn.map(x => String(x).slice(0, 40)).filter(x => x && x !== nid).slice(0, 10) : [],
+      recurrence: ['daily', 'weekly', 'monthly'].includes(op.recurrence) ? op.recurrence : '',
+      unverified: Array.isArray(op.unverified) ? op.unverified.map(x => String(x).slice(0, 200)).slice(0, 10) : [],
+      stamps: {},
+      asks: [],
       questions: [], checks: {}, done: false, ai: true,
     };
+    it.stamps[it.station] = new Date().toISOString();
     items.push(it);
     return { ok: true, id: it.id, station: it.station };
   }
@@ -99,16 +108,51 @@ function applyOp(state, op) {
     if (!to) return { ok: false, error: 'already at last station' };
     const stations = state.stations || DEFAULT_STATIONS;
     if (!stations.includes(to)) return { ok: false, error: 'unknown station: ' + to };
+    // 依赖门：前置卡没归档就不放行，回执里说清在等谁
+    const deps = Array.isArray(it.dependsOn) ? it.dependsOn : [];
+    const waiting = deps
+      .map(did => items.find(x => x.id === did))
+      .filter(d => d && !d.done);
+    if (waiting.length) return { ok: false, error: 'blocked by: ' + waiting.map(d => d.id + '(' + d.goal + ')').join(', ') };
     const isFinal = stations.indexOf(to) === stations.length - 1;
+    let waived = false;
     if (isFinal) {
       const acc = it.accept || [];
       const allTicked = acc.length === 0 || acc.every((_, i) => it.acceptDone && it.acceptDone[i]);
-      if (!allTicked) return { ok: false, error: 'evidence gate: unticked acceptance items' };
+      if (!allTicked) {
+        // 例外放行：人填过理由的卡放行一次，放行即清（再拦再放）
+        if (it.waive && it.waive.reason) { waived = true; delete it.waive; }
+        else return { ok: false, error: 'evidence gate: unticked acceptance items' };
+      }
     }
     it.station = to;
     if (isFinal) it.done = true;
+    it.stamps = it.stamps || {};
+    it.stamps[to] = new Date().toISOString();
     it.since = new Date().toISOString();
-    return { ok: true, station: it.station };
+    const res = { ok: true, station: it.station };
+    if (waived) res.waived = true;
+    // 例行单：归档即克隆下一张回第一站（清单与周期保留，其余从头来）
+    if (isFinal && it.recurrence) {
+      const nid2 = 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      items.push({
+        id: nid2,
+        goal: it.goal, type: it.type, path: it.path,
+        station: stations[0],
+        date: new Date().toISOString().slice(0, 10),
+        since: new Date().toISOString(),
+        input: it.input || '', output: it.output || '', edge: it.edge || '',
+        accept: (it.accept || []).slice(),
+        recurrence: it.recurrence,
+        stamps: {},
+        asks: [],
+        questions: [], checks: {}, done: false, ai: false,
+        notes: [{ at: new Date().toISOString(), text: '例行单（' + it.recurrence + '），由「' + it.goal + '」归档自动开出' }],
+      });
+      it.recurrence = ''; // 旧卡不再继续生成
+      res.spawned = nid2;
+    }
+    return res;
   }
 
   if (kind === 'tickAccept') {
@@ -144,6 +188,92 @@ function applyOp(state, op) {
 
   if (kind === 'delCard') {
     state.data.items = items.filter(x => x.id !== it.id);
+    return { ok: true };
+  }
+
+  // 登记成品：归档卡补一句用法说明，成品库视图靠它讲故事
+  if (kind === 'setProduct') {
+    if (it.station !== (state.stations || DEFAULT_STATIONS)[(state.stations || DEFAULT_STATIONS).length - 1])
+      return { ok: false, error: 'setProduct only on archived cards' };
+    it.product = { use: String(op.use || '').trim().slice(0, 300), at: new Date().toISOString() };
+    return { ok: true };
+  }
+
+  // 派生新单：复制归档卡的输入/产物/边界长一张新卡回需求站
+  if (kind === 'spawnCard') {
+    const stations = state.stations || DEFAULT_STATIONS;
+    const it2 = {
+      id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      goal: op.goal ? String(op.goal).trim().slice(0, 200) : it.goal,
+      type: it.type || '工具',
+      path: it.path || '',
+      station: stations[0],
+      date: new Date().toISOString().slice(0, 10),
+      since: new Date().toISOString(),
+      input: it.input || '',
+      output: it.output || '',
+      edge: it.edge || '',
+      accept: Array.isArray(op.accept) ? op.accept.map(a => String(a).slice(0, 200)) : [],
+      basedOn: it.id,
+      recurrence: it.recurrence || '',
+      stamps: {},
+      asks: [],
+      questions: [], checks: {}, done: false, ai: true,
+      notes: [{ at: new Date().toISOString(), text: '派生自「' + it.goal + '」' }],
+    };
+    items.push(it2);
+    return { ok: true, id: it2.id, station: it2.station };
+  }
+
+  // 质检记录：往卡的测试日志里追加一条（自测跑过什么、结果如何）
+  if (kind === 'testReport') {
+    const text = String(op.text || '').trim();
+    if (!text) return { ok: false, error: 'testReport needs text' };
+    it.tests = it.tests || [];
+    it.tests.push({ at: new Date().toISOString(), pass: op.pass !== false, text: text.slice(0, 300) });
+    return { ok: true };
+  }
+
+  // 当前动作：AI 每步顺手更新的一句话，卡面常显「正在做什么」
+  if (kind === 'setDoing') {
+    const text = String(op.text || '').trim().slice(0, 120);
+    if (text) it.doing = text; else delete it.doing;
+    return { ok: true };
+  }
+
+  // 依赖：dependsOn 里的卡归档前，这张卡推不了站
+  if (kind === 'setDeps') {
+    if (!Array.isArray(op.dependsOn)) return { ok: false, error: 'setDeps needs dependsOn array' };
+    const ids = op.dependsOn.map(x => String(x).trim().slice(0, 40)).filter(x => x && x !== it.id);
+    for (const did of ids) if (!items.find(x => x.id === did)) return { ok: false, error: 'unknown card: ' + did };
+    it.dependsOn = [...new Set(ids)].slice(0, 10);
+    return { ok: true };
+  }
+
+  // 未验证清单：AI 交单时自陈哪些没验过，人的注意力往这里花
+  if (kind === 'setUnverified') {
+    const arr = Array.isArray(op.unverified) ? op.unverified : op.items;
+    if (!Array.isArray(arr)) return { ok: false, error: 'setUnverified needs unverified/items array' };
+    it.unverified = arr.map(x => String(x).trim().slice(0, 200)).filter(Boolean).slice(0, 10);
+    return { ok: true };
+  }
+
+  // 问人：附建议默认值与期限，到点没答 AI 按默认继续，卡不停滞
+  if (kind === 'askUser') {
+    const text = String(op.text || '').trim().slice(0, 300);
+    if (!text) return { ok: false, error: 'askUser needs text' };
+    const hours = Math.min(Math.max(Number(op.hours) || 24, 1), 24 * 30);
+    it.asks = it.asks || [];
+    it.asks.push({ at: new Date().toISOString(), text, def: String(op.def || '').trim().slice(0, 200), until: new Date(Date.now() + hours * 3600e3).toISOString() });
+    return { ok: true };
+  }
+
+  // 模板沉淀：把提炼出的检查项写进某类型的自检清单（与内置 CONFIG 合并生效）
+  if (kind === 'setTemplate') {
+    const tp = String(op.type || '').trim().slice(0, 40);
+    if (!tp || !Array.isArray(op.items)) return { ok: false, error: 'setTemplate needs type and items' };
+    state.templates = state.templates || {};
+    state.templates[tp] = op.items.map(x => String(x).trim().slice(0, 200)).filter(Boolean).slice(0, 20);
     return { ok: true };
   }
 
@@ -220,6 +350,7 @@ export function apply(ctx) {
         rev: curRev + 1,
         savedAt: new Date().toISOString(),
         stations: Array.isArray(body.stations) ? body.stations : (cur && cur.stations) || null,
+        templates: body.templates && typeof body.templates === 'object' ? body.templates : (cur && cur.templates) || null,
         data: body.data,
       };
       writeState(next);
