@@ -129,6 +129,7 @@ window.__ModuleLoader__.load({
         acceptSection: '验收标准（逐条跑）', questionsSection: '要问用户的问题（攒着统一问，不用问的先往下推）',
         noQuestions: '还没有要问的', questionPlaceholder: '遇到要用户拍板的事，先记一条', addQuestion: '＋ 记一条',
         delQuestion: '这条不用问了', delRow: '删掉这条', checklistSection: '自检清单',
+        aiTag: 'AI', aiNotes: '助手留言', boardSynced: '看板刚被 AI 更新过，已按远端同步',
         newTitle: '新需求单（第 1 站）', goalLabel: '一句话目标', goalPlaceholder: '做什么、给谁用',
         typeLabel: '工具类型', pathLabel: '落盘位置', pathPlaceholder: 'D:\\...\\xxx.py',
         inputLabel: '输入（工具吃什么）', outputLabel: '输出（工具吐什么）',
@@ -188,6 +189,7 @@ window.__ModuleLoader__.load({
         acceptSection: 'Acceptance (run each item)', questionsSection: 'Questions for you (batch them; keep pushing what needs no answer)',
         noQuestions: 'Nothing to ask yet', questionPlaceholder: 'Something the user must decide? Note it here', addQuestion: '＋ Add',
         delQuestion: 'No longer needed', delRow: 'Remove', checklistSection: 'Checklist',
+        aiTag: 'AI', aiNotes: 'Assistant notes', boardSynced: 'Board was updated by the AI — synced from remote',
         newTitle: 'New card (station 1)', goalLabel: 'One-line goal', goalPlaceholder: 'What, for whom',
         typeLabel: 'Type', pathLabel: 'Location', pathPlaceholder: 'D:\\...\\xxx.py',
         inputLabel: 'Input (what it eats)', outputLabel: 'Output (what it produces)',
@@ -254,29 +256,32 @@ window.__ModuleLoader__.load({
       if (!data) return;
       try { localStorage.setItem('pipeline-panel-data', JSON.stringify(data)); } catch (e) {}
     }
-    /** 把看板快照推给宿主落盘（~/.dsh/storages/pipeline-panel.json），Agent 可读；失败静默。 */
-    function pushSnapshot(data) {
+    /** 读远端看板状态（宿主 ~/.dsh/storages/pipeline-panel.json）；失败静默。 */
+    function pullState(onGot) {
+      fetch('/api/pipeline-panel/state').then(r => r.json()).then(j => {
+        if (j && j.ok && !j.empty && typeof j.rev === 'number' && j.data) onGot(j);
+      }).catch(() => {});
+    }
+    /** 把整板状态推给宿主（带 baseRev 乐观锁）；冲突时采纳远端。AI 写板走宿主的 ops 文件通道。 */
+    function pushState(data, cfg, revRef, toast, t, setData) {
       try {
-        const byStation = {};
-        for (const x of data.items) byStation[x.station] = (byStation[x.station] || 0) + 1;
-        fetch('/api/pipeline-panel/snapshot', {
+        fetch('/api/pipeline-panel/state', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            savedAt: new Date().toISOString(),
-            total: data.items.length,
-            done: data.items.filter(x => x.done).length,
-            byStation,
-            // 停滞统计：done 不计；stalledMaxDays 让 Agent 一眼读出堵在哪
-            stalled: data.items.filter(x => !x.done && Math.floor((Date.now() - new Date(x.since || x.date || Date.now())) / 864e5) >= 3).length,
-            stalledMaxDays: data.items.reduce((m, x) => x.done ? m : Math.max(m, Math.floor((Date.now() - new Date(x.since || x.date || Date.now())) / 864e5)), 0),
-            items: data.items.map(x => ({
-              goal: x.goal, type: x.type, station: x.station, date: x.date,
-              since: x.since || '',
-              done: !!x.done, demo: !!x.demo, path: x.path || '',
-              acceptance: x.accept || [],
-              acceptanceDone: Object.keys(x.acceptDone || {}).filter(k => x.acceptDone[k]).map(Number),
-            })),
-          }),
+          body: JSON.stringify({ baseRev: revRef.current, stations: cfg.stations.map(s => s.key), data }),
+        }).then(r => r.json()).then(j => {
+          if (!j || !j.ok) {
+            if (j && j.conflict && j.data && typeof j.rev === 'number') {
+              // 远端被 AI/别的端写过：以远端为准
+              revRef.current = j.rev;
+              try { localStorage.setItem('pipeline-panel-rev', String(j.rev)); } catch (e) {}
+              setData(j.data);
+              saveData(j.data);
+              toast(t.boardSynced);
+            }
+            return; // 其它失败静默：宿主无路由时 localStorage 仍是权威
+          }
+          revRef.current = j.rev;
+          try { localStorage.setItem('pipeline-panel-rev', String(j.rev)); } catch (e) {}
         }).catch(() => {});
       } catch (e) {}
     }
@@ -368,6 +373,9 @@ window.__ModuleLoader__.load({
 .pp-col { flex: 1 0 172px; min-width: 172px; background: var(--dsw-alias-bg-layer-2, rgba(127,127,127,.06)); border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.2)); border-radius: 14px; padding: 10px; transition: border-color .15s; }
 .pp-stall { color: #d97706; font-size: 11px; font-weight: bold; white-space: nowrap; }
 .pp-stall.hot { color: #dc2626; }
+.pp-note-dot { background: rgba(139,92,246,.16); color: #8b5cf6; border-radius: 8px; padding: 0 6px; font-size: 11px; font-weight: bold; }
+.pp-note { font-size: 13px; display: flex; gap: 8px; align-items: baseline; margin: 4px 0; }
+.pp-note small { color: var(--dsw-alias-label-primary, #1f2937); opacity: .6; white-space: nowrap; }
 @media (max-width: 720px) {
   .pp-board { padding: 10px 12px; }
   .pp-header { padding: 14px 12px 0; flex-wrap: wrap; }
@@ -567,7 +575,9 @@ window.__ModuleLoader__.load({
       }, [
         h('div', { className: 't' }, h('span', { className: 'peek' }, t.peek), it.goal),
         h('div', { className: 'm' }, h('span', { className: 'pp-tag' }, it.type),
+          it.ai ? h('span', { className: 'pp-demo-tag' }, t.aiTag) : null,
           it.demo ? h('span', { className: 'pp-demo-tag' }, t.demoTag) : null, it.date || '',
+          it.notes && it.notes.length ? h('span', { className: 'pp-note-dot', title: t.aiNotes }, it.notes.length) : null,
           stall >= 3 ? h('span', { className: 'pp-stall' + (stall >= 7 ? ' hot' : '') }, stall + t.stallSuffix) : null),
         h('div', { className: 'pp-bar', style: { display: 'block', marginBottom: 0 } }, h('i', { style: { width: pct + '%' } })),
       ]);
@@ -732,6 +742,11 @@ window.__ModuleLoader__.load({
               h('div', { className: 'pp-progress' }, h('span', { className: 'pp-bar' }, h('i', { style: { width: pct + '%' } })), h('em', null, pct + '%')),
               ...chkRows(),
             ]),
+            it.notes && it.notes.length ? h('div', { className: 'pp-sec' }, [
+              h('h3', null, t.aiNotes),
+              ...it.notes.map((n, ni) => h('div', { key: ni, className: 'pp-note' },
+                h('small', null, String(n.at || '').slice(0, 10)), h('span', null, n.text))),
+            ]) : null,
           ]),
         ]),
       ];
@@ -821,14 +836,43 @@ window.__ModuleLoader__.load({
       const [msg, setMsg] = useState('');
       const timer = useRef(null);
       const snapTimer = useRef(null);
+      const revRef = useRef(() => 0);
+      useEffect(() => {
+        try { revRef.current = Number(localStorage.getItem('pipeline-panel-rev')) || 0; } catch (e) {}
+        // 打开面板先拉一次远端：AI 在面板关着时写过的单子这里接住
+        pullState(j => {
+          if (typeof j.rev === 'number' && j.rev > revRef.current) {
+            revRef.current = j.rev;
+            try { localStorage.setItem('pipeline-panel-rev', String(j.rev)); } catch (e) {}
+            setData(j.data);
+            saveData(j.data);
+          }
+        });
+      }, []);
       useEffect(() => {
         saveData(data);
         if (!data) return undefined;
-        // 连续勾选/拖动只在停手 800ms 后发一次快照，不逐次 POST
+        // 连续勾选/拖动只在停手 800ms 后推一次整板状态，不逐次 POST
         clearTimeout(snapTimer.current);
-        snapTimer.current = setTimeout(() => pushSnapshot(data), 800);
+        snapTimer.current = setTimeout(() => pushState(data, cfg, revRef, toast, t, setData), 800);
         return () => clearTimeout(snapTimer.current);
       }, [data]);
+      // AI 写板（ops 文件）5 秒内反映到面板；编辑输入框时让路，不抢焦点
+      useEffect(() => {
+        const iv = setInterval(() => {
+          const el = document.activeElement;
+          if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return;
+          pullState(j => {
+            if (typeof j.rev === 'number' && j.rev > revRef.current) {
+              revRef.current = j.rev;
+              try { localStorage.setItem('pipeline-panel-rev', String(j.rev)); } catch (e) {}
+              setData(j.data);
+              saveData(j.data);
+            }
+          });
+        }, 5000);
+        return () => clearInterval(iv);
+      }, []);
       useEffect(() => {
         try { localStorage.setItem('pipeline-panel-view', view); } catch (e) {}
       }, [view]);
