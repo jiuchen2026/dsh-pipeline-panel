@@ -21,6 +21,15 @@ A [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) side
 - **Brief view / 简报视图** — the board doubles as a chat-side brief: what's done, what's in progress, what it produces. / 看板兼作对话侧简报：做完了什么、正在做什么、产出是什么。
 - **Bilingual / 双语** — follows the DSH interface language (zh/en). / 跟随 DSH 界面语言。
 - **Export / import / 导出导入** — one-click JSON backup and restore of the whole board. / 一键 JSON 备份与恢复。
+- **Type templates / 类型即模板** — creating a card pre-fills the acceptance list from the card type's checklist template; one click reapplies it. / 建卡时按类型自动预填验收清单，一键可重新套用。
+- **Test log / 质检记录** — every card keeps a pass/fail test log (manual or written by the assistant via ops), so「verified」has receipts. / 每张卡带通过/未过的质检记录，手记或 AI 经 ops 通道写，验收有据可查。
+- **Product shelf & lineage / 成品库与谱系** — shipped cards register one-line usage; new jobs can spawn from a shipped card and keep a「based on」line. / 归档卡登记一句话用法；新单可从成品派生并保留「基于」谱系。
+- **WIP limit / WIP 限制** — cap the in-flight stations (e.g. Draft+Verify ≤ 3); pushing beyond the cap is blocked until something ships or the limit is raised. / 给进行中的站设同时在办上限，超了推不进去，先交一张或调大限制。
+- **Dependency gate / 依赖门** — a card can declare upstream card dependencies; pushing is blocked until the dependencies ship, with a one-click「waive」when you have a good reason. / 卡片可声明前置依赖，前置没归档前推不动；有理由可以一键放行并留痕。
+- **Recurring jobs / 例行单** — mark a card to respawn itself (daily/weekly/monthly) after shipping, with a cooldown so it won't duplicate. / 归档后自动按日/周/月开一张同款新单，带冷却时间防重复。
+- **Doing badge / 手头挂件** — the assistant pins one「currently doing」line on a card; you see what it's on right now without asking. / AI 在卡上挂一句「正在干什么」，不用开口问就知道它手头的活。
+- **Unverified list / 未验证假设** — assumptions the assistant isn't sure about stay listed on the card instead of in its head. / AI 拿不准的事列在卡上，不靠它脑子记。
+- **AI questions on the card / AI 提问紫条** — the assistant can raise a question with a default answer; you tap「adopt default」or reply, no chat round-trip needed. / AI 可以在卡上提问并给默认答案，你点「采纳默认」或直接回复，不用回对话里绕一圈。
 
 ## Install / 安装
 
@@ -77,6 +86,7 @@ If you are an AI assistant whose user mentions this board (「流水线看板 / 
 - Read that file with your file tools to answer "what's in flight?" or "what has shipped?"; `byStation` gives per-station counts. / 用文件工具读它来回答「在做什么」「做完了什么」；`byStation` 是各站计数。
 - The user drives the board in the panel UI (new cards, dragging, ticking); ask them to move or edit cards there — the snapshot updates the moment they do. / 卡片的增删改拖由用户在面板里操作，快照随之更新。
 - A card stuck before the last station usually means unticked acceptance items — list the unticked ones from `acceptance` / `acceptanceDone` to help. / 卡卡在最后一站之前，多半是验收项没勾完——对照两个字段列出未勾项帮它。
+- If the board is paired with the `pipeline-board` skill, follow that skill's working rhythm: add a card when you take a job, push stations as you make progress, keep the doing line and unverified list current, and raise questions with `askUser` instead of going silent. / 装了 pipeline-board 技能的，按技能里的节奏干活：接活建卡、推进推站、doing 与未验证清单保持新鲜，要用户拍板就用 askUser，别闷头消失。
 
 ### AI write-back / AI 写板（file tools）
 
@@ -89,11 +99,20 @@ You can also drive the board directly — no user action needed. Write a JSON fi
   {"op":"pushCard","id":"<card id>"},
   {"op":"tickAccept","id":"<card id>","index":0},
   {"op":"updateCard","id":"<card id>","goal":"…"},
+  {"op":"testReport","id":"<card id>","text":"…","pass":true},
   {"op":"delCard","id":"<card id>"}
 ]}
 ```
 
-Ops: `addCard` (returns `newId`; requires `goal`, station defaults to the first), `pushCard` (advance one station; the last station enforces the acceptance gate — unticked items reject the push), `tickAccept`, `setAccept`, `updateCard` (edits `goal`/`type`/`path`/`input`/`output`/`edge`), `note` (appends `{at, text}`), `delCard`. Batch several ops in one file; they apply in order and a bad op fails alone (`results[].ok`). / 各 op 语义如上：`pushCard` 推进一站，最后一站有证据门——验收没勾完会被拒；多条 op 一次批量下，按序应用，单条失败不影响其余。
+Ops: `addCard` (returns `newId`; requires `goal`, station defaults to the first), `pushCard` (advance one station; the last station enforces the acceptance gate — unticked items reject the push), `tickAccept`, `setAccept`, `updateCard` (edits `goal`/`type`/`path`/`input`/`output`/`edge`), `note` (appends `{at, text}`), `testReport` (appends `{at, pass, text}` to the card's test log; `pass` defaults to true), `setProduct` (archived cards only; registers a one-line usage note), `spawnCard` (spawn a new card from an archived one, returns `newId`), `delCard`. Batch several ops in one file; they apply in order and a bad op fails alone (`results[].ok`). / 各 op 语义如上：`pushCard` 推进一站，最后一站有证据门——验收没勾完会被拒；`testReport` 往质检记录追加一条；`setProduct` 给归档卡登记成品用法；`spawnCard` 从成品派生新单。多条 op 一次批量下，按序应用，单条失败不影响其余。
+
+Collaboration ops / 协作类 op：
+
+- `setDoing` (`id`, `text` ≤120) — pin a "currently doing" line on the card; empty string clears it. Update it as the work moves, clear when done. / 在卡上挂「正在干什么」，推进中随手更新，做完清空。
+- `setDeps` (`id`, `deps` = array of card ids) — declare upstream dependencies; the host rejects pushing until they ship. Don't weave dependency webs — declare only what truly blocks. / 声明前置依赖，前置没归档推不动；只声明真正卡脖子的，别织网。
+- `setUnverified` (`id`, `unverified` = string array) — list assumptions you are not sure about, instead of keeping them in your head. / 把拿不准的假设写在卡上，别靠脑子记。
+- `askUser` (`id`, `text`, optional `def` default answer and `until` ISO deadline) — raise a question on the card with a good default; the user can adopt the default with one tap. Don't use it for things a search would answer. / 需要用户拍板的事弹到卡上，默认答案给好；搜一下就知道的别问。
+- `setTemplate` (`id`, `type`, `checks`) — distill a proven acceptance list into the type's template so future cards of that type pre-fill it. / 把验证过的检查项沉淀成该类型的模板，之后同类型建卡自动带上。
 
 ## Publishing notes / 发布说明
 
