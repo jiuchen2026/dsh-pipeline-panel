@@ -133,7 +133,7 @@ Collaboration ops / 协作类 op：
 This plugin is listed on the community index [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) and installable from npm as [`dsh-pipeline-panel`](https://www.npmjs.com/package/dsh-pipeline-panel). / 本插件已收录于社区索引 awesome-dsh-plugin，npm 包名 `dsh-pipeline-panel`。
 
 ## Compatibility / 兼容性
-- 3.4.1 — Desktop toast: a × close button at the top-right corner; notify.ps1 saved as UTF-8 with BOM. / 3.4.1：拍板桌面小窗右上角加 × 可手动关闭；notify.ps1 改存 UTF-8 BOM。
+- 3.4.2 — Desktop toast: a × close button at the top-right corner; notify.ps1 saved as UTF-8 with BOM. / 3.4.2：拍板桌面小窗右上角加 × 可手动关闭；notify.ps1 改存 UTF-8 BOM。
 - 3.4.0 — One-click accept/reject on brief cards, owner session per card (replies grouped by owner), direct request send, progress summary on brief cards, reopen for shipped cards, Windows desktop toast on new `ask` ops, per-session `ops.d` files with per-file receipts, and the `reopen` op. / 3.4.0：简报卡一键验收（通过归档 / 有意见发回负责会话）、每卡记负责会话且拍板按负责会话分组发回、需求直发、简报卡进度摘要、归档卡返工、拍板桌面通知、每会话独立 ops 文件与独立回执、新增 `reopen` op。
 - 3.3.1 — Fix「发给助手」: fetch the scoped conversation service with `sc.get('conversation')` instead of reading it as a property（the property proxy needs an inject declaration and threw `cannot get property "conversation" without inject`, so the toast showed but nothing was sent）. / 3.3.1：修复「发给助手」——作用域会话的 conversation 服务改用 `sc.get('conversation')` 严取（属性代理要求注入声明，之前报 `cannot get property "conversation" without inject`，点了只弹提示发不出去）。
 

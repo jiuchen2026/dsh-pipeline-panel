@@ -1,6 +1,6 @@
 {
     "name":  "dsh-pipeline-panel",
-    "version": "3.4.1",
+    "version": "3.4.2",
     "description":  "工具流水线看板：一句话提需求，AI 建卡推站，待拍板问题集中一次问；需求、雏形、自测、修改、归档五站；支持 AI 经文件工具写板。A tool-pipeline kanban panel for DeepSeek Harness: the assistant drives the stations and the user answers batched pending decisions.",
     "keywords":  [
                      "dsh",
