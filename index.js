@@ -47,7 +47,10 @@ function backupState() {
     const dir = backupDir();
     mkdirSync(dir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    copyFileSync(src, join(dir, 'pipeline-panel-' + stamp + '.json'));
+    // 同一毫秒内连写多次时文件名会撞车，加序号避免互相覆盖（CI 在 Linux 上抓到的）
+    let dest = join(dir, 'pipeline-panel-' + stamp + '.json');
+    for (let n = 2; existsSync(dest); n++) dest = join(dir, 'pipeline-panel-' + stamp + '-' + n + '.json');
+    copyFileSync(src, dest);
     const files = readdirSync(dir).filter(f => f.indexOf('pipeline-panel-') === 0 && f.slice(-5) === '.json').sort();
     while (files.length > BACKUP_KEEP) {
       const f = files.shift();
