@@ -78,7 +78,7 @@ Station `key`s are stored in the data file, so renaming a station keeps existing
 
 ## Data & privacy / 数据与隐私
 
-Everything lives in your browser's `localStorage` under `pipeline-panel-data`; nothing leaves the machine. Export writes a local JSON file. A read-only summary of the board is additionally written to `~/.dsh/storages/pipeline-panel.json` on the same machine so the assistant can read it; it contains card goals, stations, and checklist state — no conversation content. / 全部数据存在浏览器 `localStorage`（键 `pipeline-panel-data`），不离开本机；导出写本地 JSON；快照文件是本机只读摘要（卡片目标、站点、清单状态），不含对话内容。
+Everything stays on this machine: the host keeps the canonical board state in `~/.dsh/storages/pipeline-panel.json`, and the panel syncs with it over the local DSH web server (SSE push plus a 3 s polling fallback). Nothing leaves the machine; export writes a local JSON file. The state file carries card goals, stations, checklist state, assistant notes and pending answers — no conversation content. The last 10 versions are kept under `~/.dsh/storages/pipeline-panel-backups/` before each write. / 全部数据留在本机：宿主把看板状态存进 `~/.dsh/storages/pipeline-panel.json`，面板经本机 DSH web 服务与它同步（SSE 推送 + 3 秒轮询兜底）；导出写本地 JSON；每次写前留最近 10 份备份。
 
 ## AI usage / 给 AI 的说明
 
@@ -92,7 +92,7 @@ If you are an AI assistant whose user mentions this board (「流水线看板 / 
 
 ### AI write-back / AI 写板（file tools）
 
-You can also drive the board directly — no user action needed. Write a JSON file to `~/.dsh/storages/pipeline-panel.ops.json` with your file tools; the host scans it every ~2s, applies the ops (optimistic-lock on `rev`), deletes the file, and writes per-op results to `pipeline-panel.ops-result.json` (check `applied` and each `ok`). The panel picks up the new state within ~5s. / 你也可以直接写板：用文件工具把 JSON 指令写到上述 ops 文件，宿主约 2 秒扫描应用（按 `rev` 乐观锁防并发）、随后删文件，并把逐条结果写进 `ops-result.json`（看 `applied` 与每条 `ok`）；面板约 5 秒内自动同步。
+You can also drive the board directly — no user action needed. Write a JSON file to `~/.dsh/storages/pipeline-panel.ops.json` with your file tools; the host scans it every ~2s, applies the ops (optimistic-lock on `rev`), deletes the file, and writes per-op results to `pipeline-panel.ops-result.json` (check `applied` and each `ok`). The host pushes the change to the panel over SSE (`/api/pipeline-panel/events`) the moment an op is applied, with a 3 s polling fallback. / 你也可以直接写板：用文件工具把 JSON 指令写到上述 ops 文件，宿主约 2 秒扫描应用（按 `rev` 乐观锁防并发）、随后删文件，并把逐条结果写进 `ops-result.json`（看 `applied` 与每条 `ok`）；宿主应用 ops 后通过 SSE（`/api/pipeline-panel/events`）立刻推给面板，3 秒轮询兜底。
 
 ```json
 {"ops":[
@@ -102,20 +102,20 @@ You can also drive the board directly — no user action needed. Write a JSON fi
   {"op":"tickAccept","id":"<card id>","index":0},
   {"op":"updateCard","id":"<card id>","goal":"…"},
   {"op":"testReport","id":"<card id>","text":"…","pass":true},
-  {"op":"ask","id":"<card id>","text":"…","options":["…","…"],"lean":"…"},
+  {"op":"ask","id":"<card id>","text":"…","options":["…","…"],"lean":"…","progress":"…"},
   {"op":"answer","id":"<card id>","qid":"<qid>","answer":"…"},
   {"op":"delCard","id":"<card id>"}
 ]}
 ```
 
-Ops: `addCard` (returns `newId`; requires `goal`, station defaults to the first), `pushCard` (advance one station; the last station enforces the acceptance gate — unticked items reject the push), `tickAccept`, `setAccept`, `updateCard` (edits `goal`/`type`/`path`/`input`/`output`/`edge`), `note` (appends `{at, text}`), `testReport` (appends `{at, pass, text}` to the card's test log; `pass` defaults to true), `setProduct` (archived cards only; registers a one-line usage note), `spawnCard` (spawn a new card from an archived one, returns `newId`), `ask` (parks a pending decision with `options` and `lean`, returns `qid`), `answer` (writes the user's decision back), `delCard`. Batch several ops in one file; they apply in order and a bad op fails alone (`results[].ok`). / 各 op 语义如上：`pushCard` 推进一站，最后一站有证据门——验收没勾完会被拒；`testReport` 往质检记录追加一条；`setProduct` 给归档卡登记成品用法；`spawnCard` 从成品派生新单。多条 op 一次批量下，按序应用，单条失败不影响其余。
+Ops: `addCard` (returns `newId`; requires `goal`, station defaults to the first), `pushCard` (advance one station; the last station enforces the acceptance gate — unticked items reject the push), `tickAccept`, `setAccept`, `updateCard` (edits `goal`/`type`/`path`/`input`/`output`/`edge`), `note` (appends `{at, text}`), `testReport` (appends `{at, pass, text}` to the card's test log; `pass` defaults to true), `setProduct` (archived cards only; registers a one-line usage note), `spawnCard` (spawn a new card from an archived one, returns `newId`), `ask` (parks a pending decision with `options`, `lean` and optional `progress`, returns `qid`), `answer` (writes the user's decision back), `delCard`. Batch several ops in one file; they apply in order and a bad op fails alone (`results[].ok`). / 各 op 语义如上：`pushCard` 推进一站，最后一站有证据门——验收没勾完会被拒；`testReport` 往质检记录追加一条；`setProduct` 给归档卡登记成品用法；`spawnCard` 从成品派生新单。多条 op 一次批量下，按序应用，单条失败不影响其余。
 
 Collaboration ops / 协作类 op：
 
 - `setDoing` (`id`, `text` ≤120) — pin a "currently doing" line on the card; empty string clears it. Update it as the work moves, clear when done. / 在卡上挂「正在干什么」，推进中随手更新，做完清空。
 - `setDeps` (`id`, `deps` = array of card ids) — declare upstream dependencies; the host rejects pushing until they ship. Don't weave dependency webs — declare only what truly blocks. / 声明前置依赖，前置没归档推不动；只声明真正卡脖子的，别织网。
 - `setUnverified` (`id`, `unverified` = string array) — list assumptions you are not sure about, instead of keeping them in your head. / 把拿不准的假设写在卡上，别靠脑子记。
-- `ask` (`id`, `text`, optional `options[]` up to 6 and `lean`) — park a decision on the card with the options and your own lean; never guess a default and never stall on it — keep pushing what doesn't depend on the answer and batch the open questions for the user at the end. Returns a `qid`. `answer` (`id`, `qid` or `text`, `answer`) writes the user's decision back. The old `askUser` name still works as an alias of `ask` (its `def` maps to `lean`; no deadline, no auto-adopt). / 拿不准的事不猜默认不干等：用 `ask` 把问题、选项、你的倾向挂到卡上，先把别的推完，收口一起问；用户答完（面板点选或 `answer`）接着干。旧名 `askUser` 仍可用（`def` 当 `lean`，没有期限也不自动采纳）。
+- `ask` (`id`, `text`, optional `options[]` up to 6, `lean` and `progress`) — park a decision on the card with the options, your own lean and one line of current progress (shown next to the question); never guess a default and never stall on it — keep pushing what doesn't depend on the answer and batch the open questions for the user at the end. Returns a `qid`. `answer` (`id`, `qid` or `text`, `answer`) writes the user's decision back. The old `askUser` name still works as an alias of `ask` (its `def` maps to `lean`; no deadline, no auto-adopt). / 拿不准的事不猜默认不干等：用 `ask` 把问题、选项、你的倾向挂到卡上，先把别的推完，收口一起问；用户答完（面板点选或 `answer`）接着干。旧名 `askUser` 仍可用（`def` 当 `lean`，没有期限也不自动采纳）。
 - `setTemplate` (`id`, `type`, `checks`) — distill a proven acceptance list into the type's template so future cards of that type pre-fill it. / 把验证过的检查项沉淀成该类型的模板，之后同类型建卡自动带上。
 
 ## Publishing notes / 发布说明
@@ -124,6 +124,7 @@ This plugin is listed on the community index [awesome-dsh-plugin](https://github
 
 ## Compatibility / 兼容性
 
+- 3.1.0 — Faster, safer panel sync, progress on decisions, and the first host regression suite. The host now pushes changes over SSE (`/api/pipeline-panel/events`) with a 3 s polling fallback and flushes pending edits when the input loses focus; a failed save shows in the header with one-click retry instead of failing silently; 409 conflicts merge per-card instead of replacing the whole board; every write first backs up the previous state, keeping the last 10 under `~/.dsh/storages/pipeline-panel-backups/`; `ask` ops accept `progress`, displayed with each pending question; questions stay in「等你拍板」after being answered (marked 已答, unanswered first) so picking an option or typing both count as a completed answer without the input vanishing mid-typing; the answer placeholder shows an example; generated requirement texts are kept and accumulate instead of replacing earlier ones; the brief view's acceptance pill counts ticked items correctly; shipped-card shelf gets a「复制用法」button; `test/state-routes.test.mjs` (25 checks) runs in GitHub Actions CI on Node 20 and 22. / 3.1.0：宿主改用 SSE 推送看板变化（3 秒轮询兜底，输入框失焦即补发）；保存失败在标题栏可见并可一键重试；冲突按单卡三方合并不再整板覆盖；每次写前备份最近 10 份；`ask` 支持 `progress` 并显示在待拍板问题旁；已答问题留在「等你拍板」并标已答（没答的在前），点选项或手写都算答完，输入时不会消失；回答框提示带示例；生成的需求文字保留历次结果不覆盖；简报验收计数修正；成品库加「复制用法」；宿主回归测试接进 GitHub Actions。
 - 3.0.1 — Fix: answers clicked in the panel were silently lost. The host registered its GET and POST handlers on the same exact route path; the webserver deduplicates routes by (kind, path), threw `duplicate exact route` and the plugin swallowed it, so POST landed in the read handler and returned `ok: true` without saving. The two are now one route that dispatches on `req.method` (GET/HEAD read; POST/PUT write with baseRev conflict → 409; 405 otherwise). / 3.0.1：修面板里点选项/写回静默丢失。宿主端把 GET 和 POST 挂在同一个 exact 路由路径上注册了两次，webserver 按 (kind, path) 去重、抛 duplicate exact route，被插件吞掉；POST 落到读路由上返回 ok:true 却没保存。现在合并为一条路由按 req.method 分派。
 - 3.0.0 — Tool-pipeline first: the brief view collects every pending decision into one「等你拍板」block (options + assistant's lean, answer in place, generate a decision reply). New `ask` / `answer` host ops; `askUser` is now an alias without defaults, deadlines or auto-adopt. / 3.0.0：主打工具流水线，简报页新增「等你拍板」集中问答与拍板回复生成；新增 `ask`/`answer` op，`askUser` 变为兼容别名（无默认值、期限与自动采纳）；看板不再自动按默认作答。
 - 2.0.9 — `engines.dsh` 放宽为 `>=0.3.0-rc.1 <0.5.0-0`，支持 DSH 0.4.0-rc.1（用到的宿主 API 在 0.4 中未变）。/ 2.0.9 widens `engines.dsh` to `>=0.3.0-rc.1 <0.5.0-0` so the panel loads on DSH 0.4.0-rc.1.

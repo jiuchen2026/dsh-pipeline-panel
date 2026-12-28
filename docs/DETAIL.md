@@ -15,11 +15,11 @@ Build work scatters across chats and local files — which step is done, which g
 ## Technical notes
 
 - Host + client plugin: the host half owns the canonical board state; the panel renders and edits through it.
-- Canonical state: `~/.dsh/storages/pipeline-panel.json` — `{ rev, savedAt, stations, data }`. The panel pushes full state (debounced 800 ms, with a `baseRev` optimistic lock); on conflict it adopts the remote copy.
-- The panel polls every 5 s and merges remote changes, so cards the AI created while the panel was closed appear without a refresh.
+- Canonical state: `~/.dsh/storages/pipeline-panel.json` — `{ rev, savedAt, stations, data }`. The panel pushes full state (debounced 800 ms, with a `baseRev` optimistic lock); on a 409 conflict it three-way merges per card instead of replacing the board, and a failed save is shown in the header with retry. Every host write first backs up the previous state (last 10 kept in `pipeline-panel-backups/`).
+- The host pushes every new rev over SSE (`/api/pipeline-panel/events`) and the panel also polls every 3 s as a fallback; edits made while an input is focused are flushed on focusout.
 - Evidence gate: a card cannot enter the final station until every acceptance item is ticked — enforced on the drawer's push button, board drag-and-drop, and AI `pushCard` ops alike.
 - Stations, checklists and card types are plain config at the top of `client.js` — no code changes needed to reshape the pipeline.
-- Data also mirrors to `localStorage` as an offline cache; JSON export/import remains the backup path.
+- `localStorage` keeps the last synced copy as a local cache; JSON export/import remains the manual backup path.
 
 ## For the AI assistant: operate the board with file tools
 
@@ -49,6 +49,7 @@ Ops reference:
 | `setAccept` | `id`, `accept` | replaces the list and resets ticks |
 | `updateCard` | `id` + any of `goal/type/path/input/output/edge` | |
 | `note` | `id`, `text` | ≤500 chars; shows in the card's drawer |
+| `ask` | `id`, `text`, `options` (≤6), `lean`, `progress` | parks a pending decision; `progress` is a one-line "where it stands" shown beside the question |
 | `delCard` | `id` | |
 
 Board state (`~/.dsh/storages/pipeline-panel.json`) is readable at any time: `data.items` carries goals, stations, acceptance and tick state — no conversation content. Read it to answer "what's in flight?", write ops to keep it moving.

@@ -11,7 +11,7 @@
  * pipeline-panel.ops-result.json, then deletes. Agents need nothing but
  * file tools — no auth, no HTTP.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 
@@ -35,6 +35,34 @@ function opsResultPath() {
   return join(storageDir(), 'pipeline-panel.ops-result.json');
 }
 
+const BACKUP_KEEP = 10;
+function backupDir() {
+  return join(storageDir(), 'pipeline-panel-backups');
+}
+/** 写前把上一版快照复制进备份目录，只留最近 BACKUP_KEEP 份（滚动备份）。 */
+function backupState() {
+  try {
+    const src = statePath();
+    if (!existsSync(src)) return;
+    const dir = backupDir();
+    mkdirSync(dir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    copyFileSync(src, join(dir, 'pipeline-panel-' + stamp + '.json'));
+    const files = readdirSync(dir).filter(f => f.indexOf('pipeline-panel-') === 0 && f.slice(-5) === '.json').sort();
+    while (files.length > BACKUP_KEEP) {
+      const f = files.shift();
+      try { rmSync(join(dir, f)); } catch (e) {}
+    }
+  } catch (e) {}
+}
+// SSE 订阅者：状态写入后推 rev，面板立刻拉新数据（轮询作兜底）
+const sseClients = new Set();
+function notifyState(rev) {
+  for (const res of sseClients) {
+    try { res.write('data: ' + JSON.stringify({ rev }) + '\n\n'); } catch (e) {}
+  }
+}
+
 function readState() {
   try {
     const raw = JSON.parse(readFileSync(statePath(), 'utf8'));
@@ -49,9 +77,11 @@ function readState() {
 function writeState(state) {
   const dir = storageDir();
   mkdirSync(dir, { recursive: true });
+  backupState();
   const tmp = join(dir, 'pipeline-panel.json.tmp');
   writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
   renameSync(tmp, statePath());
+  if (state && typeof state.rev === 'number') notifyState(state.rev);
   return statePath();
 }
 
@@ -264,7 +294,7 @@ function applyOp(state, op) {
     if (!text) return { ok: false, error: 'askUser needs text' };
     const qid = op.qid ? String(op.qid).slice(0, 40) : 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     it.asks = it.asks || [];
-    it.asks.push({ qid, at: new Date().toISOString(), text, options: [], lean: String(op.def || op.lean || '').trim().slice(0, 200), answer: '' });
+    it.asks.push({ qid, at: new Date().toISOString(), text, options: [], lean: String(op.def || op.lean || '').trim().slice(0, 200), progress: String(op.progress || '').trim().slice(0, 300), answer: '' });
     return { ok: true, qid };
   }
 
@@ -275,7 +305,7 @@ function applyOp(state, op) {
     const options = Array.isArray(op.options) ? op.options.map(x => String(x).trim().slice(0, 80)).filter(Boolean).slice(0, 6) : [];
     const qid = op.qid ? String(op.qid).slice(0, 40) : 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     it.asks = it.asks || [];
-    it.asks.push({ qid, at: new Date().toISOString(), text, options, lean: String(op.lean || '').trim().slice(0, 200), answer: '' });
+    it.asks.push({ qid, at: new Date().toISOString(), text, options, lean: String(op.lean || '').trim().slice(0, 200), progress: String(op.progress || '').trim().slice(0, 300), answer: '' });
     return { ok: true, qid };
   }
 
@@ -385,7 +415,27 @@ export function apply(ctx) {
       json(res, code, { ok: false, error: err.message });
     }
   } };
-  const routes = [stateRoute];
+  // SSE：面板连上就收 rev 变化（宿主推，轮询兜底）
+  const eventsRoute = { kind: 'exact', path: '/api/pipeline-panel/events', handler: (req, res) => {
+    if (req.method !== 'GET') return json(res, 405, { ok: false, error: 'method not allowed' });
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
+    try {
+      res.write('retry: 5000\n\n');
+      const s = readState();
+      res.write('data: ' + JSON.stringify({ rev: s ? s.rev : 0 }) + '\n\n');
+    } catch (e) {}
+    sseClients.add(res);
+    const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) {} }, 20000);
+    if (typeof ping.unref === 'function') ping.unref();
+    let done = false;
+    const close = () => {
+      if (done) return; done = true;
+      clearInterval(ping); sseClients.delete(res);
+      try { res.end(); } catch (e) {}
+    };
+    req.on('close', close); req.on('error', close); res.on('error', close);
+  } };
+  const routes = [stateRoute, eventsRoute];
   const disposers = [];
   for (const route of routes) {
     try {
@@ -399,6 +449,7 @@ export function apply(ctx) {
     }
   }
   for (const d of disposers) ctx.on('dispose', d);
+  ctx.on('dispose', () => { for (const res of sseClients) { try { res.end(); } catch (e) {} } sseClients.clear(); });
 
   // AI 指令文件扫描：2s 一轮，dispose 时停
   const timer = setInterval(() => {

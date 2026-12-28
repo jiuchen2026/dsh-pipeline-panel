@@ -1,0 +1,165 @@
+// dsh-pipeline-panel 宿主侧回归测试：不依赖 DSH runtime。
+// 模拟 webServer.register（按 path 去重、重复抛 duplicate）与 ctx.on/logger，覆盖：
+//   - 状态路由 GET/POST/PUT/冲突/坏 JSON/方法白名单
+//   - SSE 事件路由推送 rev 与断开清理
+//   - 写前滚动备份（上限 BACKUP_KEEP=10）
+//   - ops 文件通道：addCard / ask(progress)
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const home = mkdtempSync(join(tmpdir(), 'pp-test-'));
+process.env.HOME = home;
+process.env.USERPROFILE = home;
+if (process.platform === 'win32') {
+  process.env.HOMEDRIVE = home.slice(0, 2);
+  process.env.HOMEPATH = home.slice(2);
+}
+
+const mod = await import(pathToFileURL(fileURLToPath(new URL('../index.js', import.meta.url))).href);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+let pass = 0, fail = 0;
+const check = (name, cond, extra = '') => {
+  if (cond) { pass++; console.log('PASS ' + name); }
+  else { fail++; console.log('FAIL ' + name + (extra ? ' :: ' + extra : '')); }
+};
+
+const routes = new Map();
+const disposeHandlers = [];
+const logs = [];
+const ctx = {
+  logger: { info: m => logs.push(String(m)), warn: m => logs.push('WARN ' + m) },
+  webServer: {
+    register(route) {
+      if (routes.has(route.path)) throw new Error(`webserver: duplicate ${route.kind} route "${route.path}"`);
+      routes.set(route.path, route);
+      return () => routes.delete(route.path);
+    },
+  },
+  on(event, fn) { if (event === 'dispose') disposeHandlers.push(fn); },
+};
+
+mod.apply(ctx);
+
+function req(method, body) {
+  return {
+    method,
+    url: '/api/pipeline-panel/state',
+    headers: { host: '127.0.0.1', 'content-type': 'application/json' },
+    async *[Symbol.asyncIterator]() { if (body !== undefined) yield Buffer.from(body, 'utf8'); },
+  };
+}
+function resObj() {
+  return {
+    code: 0, headers: null, body: null,
+    writeHead(c, h) { this.code = c; this.headers = h; },
+    end(b) { this.body = b; },
+  };
+}
+async function call(method, body) {
+  const route = routes.get('/api/pipeline-panel/state');
+  if (!route) throw new Error('route not registered');
+  const res = resObj();
+  await route.handler(req(method, body), res);
+  let json = null;
+  try { json = JSON.parse(res.body); } catch {}
+  return { code: res.code, json, raw: res.body };
+}
+function sseConnect() {
+  const route = routes.get('/api/pipeline-panel/events');
+  const res = {
+    code: 0, headers: null, writes: [], ended: false,
+    writeHead(c, h) { this.code = c; this.headers = h; },
+    write(chunk) { this.writes.push(String(chunk)); return true; },
+    end() { this.ended = true; },
+    on() {},
+  };
+  const listeners = {};
+  const reqObj = { method: 'GET', on(ev, fn) { listeners[ev] = fn; } };
+  const handled = route.handler(reqObj, res);
+  return { res, close: () => listeners.close && listeners.close(), handled };
+}
+
+check('T1 注册两条路由（state + events）', routes.size === 2, 'size=' + routes.size);
+check('T1b 没有 duplicate 被吞的日志', !logs.some(l => /already registered|reusing handler/.test(l)), logs.join(' | '));
+
+let r = await call('GET');
+check('T2 空状态 GET → 200 empty', r.code === 200 && r.json && r.json.ok === true && r.json.empty === true, JSON.stringify(r));
+
+const stateFile = join(home, '.dsh', 'storages', 'pipeline-panel.json');
+const backupDir = join(home, '.dsh', 'storages', 'pipeline-panel-backups');
+const opsFile = join(home, '.dsh', 'storages', 'pipeline-panel.ops.json');
+r = await call('POST', JSON.stringify({ baseRev: 0, stations: ['需求', '雏形', '自测', '修改', '归档'], data: { items: [] } }));
+check('T3 POST 首次写入 → 200 rev=1', r.code === 200 && r.json && r.json.ok === true && r.json.rev === 1, JSON.stringify(r));
+check('T3b 状态文件落盘 rev=1', existsSync(stateFile) && JSON.parse(readFileSync(stateFile, 'utf8')).rev === 1);
+
+r = await call('GET');
+check('T4 GET 回读 rev=1 且 items=[]', r.code === 200 && r.json && r.json.rev === 1 && Array.isArray(r.json.data.items) && r.json.data.items.length === 0, JSON.stringify(r));
+
+r = await call('POST', JSON.stringify({ baseRev: 0, data: { items: [{ id: 'x' }] } }));
+check('T5 过期 baseRev → 409 conflict，带回当前状态', r.code === 409 && r.json && r.json.conflict === true && r.json.rev === 1 && r.json.data && r.json.data.items.length === 0, JSON.stringify(r));
+check('T5b 冲突后状态没被覆盖（仍 rev=1）', JSON.parse(readFileSync(stateFile, 'utf8')).rev === 1);
+
+r = await call('POST', '{bad json');
+check('T6 坏 JSON → 400', r.code === 400 && r.json && r.json.ok === false, JSON.stringify(r));
+
+r = await call('DELETE');
+check('T7 DELETE → 405', r.code === 405 && r.json && r.json.ok === false, JSON.stringify(r));
+
+r = await call('POST', JSON.stringify({ data: { items: [{ id: 'card-1', goal: 'g' }], view: 'user' } }));
+check('T8 不带 baseRev 的写入 → 200 rev=2', r.code === 200 && r.json && r.json.rev === 2, JSON.stringify(r));
+const st = JSON.parse(readFileSync(stateFile, 'utf8'));
+check('T8b 落盘数据含 card-1', st.rev === 2 && st.data.items[0].id === 'card-1' && st.data.view === 'user');
+
+r = await call('PUT', JSON.stringify({ baseRev: 2, data: { items: [], view: 'user' }, stations: ['a'] }));
+check('T9 PUT → 200 rev=3 且 stations 保留', r.code === 200 && r.json && r.json.rev === 3 && JSON.parse(readFileSync(stateFile, 'utf8')).stations[0] === 'a', JSON.stringify(r));
+
+r = await call('POST', JSON.stringify({ data: { items: 'not-array' } }));
+check('T10 data.items 非数组 → 500 拒绝', r.code === 500 && r.json && r.json.ok === false, JSON.stringify(r));
+
+// 滚动备份：写前存上一版，只留最近 10 份
+let bk = existsSync(backupDir) ? readdirSync(backupDir).filter(f => f.endsWith('.json')) : [];
+check('T11 写前留了备份（>=1 份）', bk.length >= 1, 'count=' + bk.length);
+for (let i = 0; i < 12; i++) await call('POST', JSON.stringify({ data: { items: [], n: i } }));
+bk = readdirSync(backupDir).filter(f => f.endsWith('.json'));
+check('T11b 备份滚动上限 10 份', bk.length === 10, 'count=' + bk.length);
+
+// SSE：连上先收到当前 rev；再写一次能收到新 rev；断开后结束响应
+const sse = sseConnect();
+check('T12 SSE 连通 → 200 text/event-stream', sse.res.code === 200 && /text\/event-stream/.test(String(sse.res.headers && sse.res.headers['Content-Type'])), JSON.stringify(sse.res.headers));
+const firstData = sse.res.writes.join('').match(/data: (\{[^}]+\})/);
+const firstRev = firstData ? JSON.parse(firstData[1]).rev : -1;
+const curRev = JSON.parse(readFileSync(stateFile, 'utf8')).rev;
+check('T12b SSE 首包带当前 rev', firstRev === curRev, 'first=' + firstRev + ' cur=' + curRev);
+r = await call('POST', JSON.stringify({ data: { items: [], afterSse: true } }));
+const all = sse.res.writes.join('');
+check('T12c 状态写入后 SSE 推出新 rev', r.json && all.includes('"rev":' + r.json.rev), all.slice(-200));
+sse.close();
+check('T12d 断开后 SSE 响应 end', sse.res.ended === true);
+await sse.handled;
+
+// ops 文件通道：addCard → ask 带 progress
+r = await call('POST', JSON.stringify({ baseRev: r.json.rev, stations: ['需求', '雏形', '自测', '修改', '归档'], data: { items: [] } }));
+writeFileSync(opsFile, JSON.stringify({ ops: [{ op: 'addCard', goal: '测试工具', type: '工具' }] }), 'utf8');
+await sleep(2600);
+let st2 = JSON.parse(readFileSync(stateFile, 'utf8'));
+const card = st2.data.items[0];
+check('T13 ops addCard 生效', st2.data.items.length === 1 && card && card.station === '需求' && !existsSync(opsFile), JSON.stringify(st2.data.items));
+check('T13b ops-result 写了 applied=1', existsSync(join(home, '.dsh', 'storages', 'pipeline-panel.ops-result.json')) && JSON.parse(readFileSync(join(home, '.dsh', 'storages', 'pipeline-panel.ops-result.json'), 'utf8')).applied === 1);
+if (card) {
+  writeFileSync(opsFile, JSON.stringify({ ops: [{ op: 'ask', id: card.id, text: '要选哪个？', options: ['A', 'B'], lean: '倾向 A', progress: '需求已理清，正在写雏形' }] }), 'utf8');
+  await sleep(2600);
+  st2 = JSON.parse(readFileSync(stateFile, 'utf8'));
+  const ask = st2.data.items[0] && st2.data.items[0].asks && st2.data.items[0].asks[0];
+  check('T14 ops ask 写入 progress/options/lean', ask && ask.progress === '需求已理清，正在写雏形' && ask.options.length === 2 && ask.lean === '倾向 A' && ask.answer === '', JSON.stringify(ask));
+}
+
+for (const h of disposeHandlers) h();
+check('T15 dispose 清掉路由', routes.size === 0, 'size=' + routes.size);
+check('T16 没有 reqlog 探针文件', !existsSync(join(home, '.dsh', 'storages', 'pipeline-panel-req.log')));
+
+try { rmSync(home, { recursive: true, force: true }); } catch {}
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

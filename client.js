@@ -161,7 +161,10 @@ window.__ModuleLoader__.load({
         tplGroup: '提炼出的检查项', extractBtn: '把没过的提炼进模板', extractDone: '提炼了 {n} 条进「{type}」模板', extractEmpty: '没有新的「没过」记录可提炼',
         asksSection: '待拍板的问题', askDefault: '我的倾向：', askLean: '我的倾向：', askDismiss: '忽略',
         pendingTitle: '等你拍板', pendingHint: '拿不准的事助手不会猜默认——先把别的推完，攒到这里一起问。点选项或自己写，回一次就行。', pendingNone: '眼下不用你拍板，助手在往前走。',
-        pendingCount: ' 个待你拍板', pendingYour: '你的回答…', pendingReply: '生成拍板回复', pendingEmpty: '还没有填答案', pendingHeader: '【{name}·拍板回复】\n', pendingAbout: '关于「{goal}」', pendingAnswered: '已答', pendingTip: '答完点「生成拍板回复」复制到对话里发给助手',
+        pendingCount: ' 个待你拍板', pendingYour: '你的回答…（例：按选项一，再顺手加个导出按钮）', pendingReply: '生成拍板回复', pendingEmpty: '还没有填答案', pendingHeader: '【{name}·拍板回复】\n', pendingAbout: '关于「{goal}」', pendingAnswered: '已答', pendingTip: '答完点「生成拍板回复」复制到对话里发给助手',
+        pendingProgress: '当前进度：', pendingDoing: '正在做：', pendingAcc: '验收 ',
+        syncSaving: '保存中…', syncSaved: '已保存', syncFail: '⚠ 没存上，点这里重试', syncFailedTip: '改动先留在本机，宿主没收到',
+        boardMerged: '看板刚被改过，本地修改已合并', shelfCopyUse: '复制用法',
         bannerLede: '你提需求、看进展、答拍板；建卡、推进、自测、修都是助手的活。',
         notePlaceholder: '补一条进展备注…', noteAdd: '记', noteEmpty: '写点内容再记', delNote: '删掉备注', noNotes: '还没有备注',
         searchPh: '搜单子——标题、类型、路径都行',
@@ -241,7 +244,10 @@ window.__ModuleLoader__.load({
         tplGroup: 'Distilled checks', extractBtn: 'Distill failures into template', extractDone: 'Distilled {n} into the "{type}" template', extractEmpty: 'No new failed tests to distill',
         asksSection: 'Decisions waiting on you', askDefault: 'My lean: ', askLean: 'My lean: ', askDismiss: 'Dismiss',
         pendingTitle: 'Decisions waiting on you', pendingHint: "The assistant won't guess defaults — it pushes on what it can and batches these here. Pick an option or write your own, then reply once.", pendingNone: 'Nothing needs your call right now — the assistant is moving ahead.',
-        pendingCount: ' decision(s) waiting', pendingYour: 'Your answer…', pendingReply: 'Generate decision reply', pendingEmpty: 'No answers yet', pendingHeader: '【{name} · Decisions】\n', pendingAbout: 'About "{goal}"', pendingAnswered: 'Answered', pendingTip: 'Click "Generate decision reply", copy it, and send it to the assistant',
+        pendingCount: ' decision(s) waiting', pendingYour: 'Your answer… (e.g. option 1, plus an export button)', pendingReply: 'Generate decision reply', pendingEmpty: 'No answers yet', pendingHeader: '【{name} · Decisions】\n', pendingAbout: 'About "{goal}"', pendingAnswered: 'Answered', pendingTip: 'Click "Generate decision reply", copy it, and send it to the assistant',
+        pendingProgress: 'Now: ', pendingDoing: 'Working on: ', pendingAcc: 'checks ',
+        syncSaving: 'Saving…', syncSaved: 'Saved', syncFail: '⚠ Not saved — click to retry', syncFailedTip: 'Changes stay on this device; the host did not receive them',
+        boardMerged: 'Board changed elsewhere — local edits merged', shelfCopyUse: 'Copy usage',
         bannerLede: 'You request, watch, and decide; cards, pushing, testing and fixing are the assistant\'s job.',
         notePlaceholder: 'Add a progress note…', noteAdd: 'Add', noteEmpty: 'Write something first', delNote: 'Remove note', noNotes: 'No notes yet',
         searchPh: 'Search cards — title, type, or path',
@@ -301,28 +307,67 @@ window.__ModuleLoader__.load({
         if (j && j.ok && !j.empty && typeof j.rev === 'number' && j.data) onGot(j);
       }).catch(() => {});
     }
-    /** 把整板状态推给宿主（带 baseRev 乐观锁）；冲突时采纳远端。AI 写板走宿主的 ops 文件通道。 */
-    function pushState(data, cfg, revRef, toast, t, setData) {
+    /** 整板三方合并：baseStr = 上次同步时的数据；local = 现在本地；remote = 宿主冲突时返回的数据。
+     *  单卡粒度：只有一边改了取那一边，两边都改本地优先（用户的动作不丢）。 */
+    function mergeBoard(baseStr, local, remote) {
+      let base = { items: [] };
+      try { const b = JSON.parse(baseStr || 'null'); if (b && Array.isArray(b.items)) base = b; } catch (e) {}
+      const bs = new Map(base.items.map(i => [i.id, JSON.stringify(i)]));
+      const lm = new Map((local && local.items ? local.items : []).map(i => [i.id, i]));
+      const rm = new Map((remote && remote.items ? remote.items : []).map(i => [i.id, i]));
+      const ids = [];
+      (remote && remote.items ? remote.items : []).forEach(i => { if (ids.indexOf(i.id) < 0) ids.push(i.id); });
+      (local && local.items ? local.items : []).forEach(i => { if (ids.indexOf(i.id) < 0) ids.push(i.id); });
+      const out = [];
+      for (const id of ids) {
+        const l = lm.get(id), r = rm.get(id), b = bs.get(id);
+        const ls = l ? JSON.stringify(l) : null, rs = r ? JSON.stringify(r) : null;
+        if (l && r) {
+          if (ls === rs) out.push(l);
+          else if (b === undefined) out.push(r);
+          else if (ls !== b && rs === b) out.push(l);
+          else if (ls === b && rs !== b) out.push(r);
+          else out.push(l);
+        } else if (l) {
+          if (b === undefined || ls !== b) out.push(l);
+        } else if (r) {
+          if (b === undefined || rs !== b) out.push(r);
+        }
+      }
+      return Object.assign({}, remote || {}, { items: out });
+    }
+    /** 把整板状态推给宿主（带 baseRev 乐观锁）；冲突时单卡合并再推；失败/成功都报 onSync 给面板。 */
+    function pushState(data, cfg, revRef, toast, t, setData, onSync, baseStr) {
+      const report = typeof onSync === 'function' ? onSync : function () {};
+      let bodyText;
+      try { bodyText = JSON.stringify({ baseRev: revRef.current, stations: cfg.stations.map(s => s.key), data }); }
+      catch (e) { report({ state: 'error', reason: 'encode', retry: true }); return; }
+      report({ state: 'saving' });
       try {
         fetch('/api/pipeline-panel/state', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ baseRev: revRef.current, stations: cfg.stations.map(s => s.key), data }),
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: bodyText,
         }).then(r => r.json()).then(j => {
-          if (!j || !j.ok) {
-            if (j && j.conflict && j.data && typeof j.rev === 'number') {
-              // 远端被 AI/别的端写过：以远端为准
-              revRef.current = j.rev;
-              try { localStorage.setItem('pipeline-panel-rev', String(j.rev)); } catch (e) {}
-              setData(j.data);
-              saveData(j.data);
-              toast(t.boardSynced);
-            }
-            return; // 其它失败静默：宿主无路由时 localStorage 仍是权威
+          if (j && j.ok && typeof j.rev === 'number') {
+            revRef.current = j.rev;
+            try { localStorage.setItem('pipeline-panel-rev', String(j.rev)); } catch (e) {}
+            report({ state: 'ok', rev: j.rev, base: JSON.stringify(data), at: Date.now() });
+            return;
           }
-          revRef.current = j.rev;
-          try { localStorage.setItem('pipeline-panel-rev', String(j.rev)); } catch (e) {}
-        }).catch(() => {});
-      } catch (e) {}
+          if (j && j.conflict && j.data && typeof j.rev === 'number') {
+            // 远端被 AI/另一处改过：单卡三方合并，保留本地这手改动，再推一次
+            revRef.current = j.rev;
+            try { localStorage.setItem('pipeline-panel-rev', String(j.rev)); } catch (e) {}
+            let merged;
+            try { merged = mergeBoard(baseStr, data, j.data); } catch (e) { merged = j.data; }
+            setData(merged);
+            saveData(merged);
+            toast(t.boardMerged || t.boardSynced);
+            report({ state: 'ok', rev: j.rev, base: baseStr, at: Date.now() });
+            return;
+          }
+          report({ state: 'error', reason: (j && j.error) || 'bad-response', retry: true });
+        }).catch(() => report({ state: 'error', reason: 'network', retry: true }));
+      } catch (e) { report({ state: 'error', reason: 'network', retry: true }); }
     }
     function loadView() {
       try { return localStorage.getItem('pipeline-panel-view') || 'user'; } catch (e) { return 'user'; }
@@ -446,6 +491,9 @@ window.__ModuleLoader__.load({
 .pp-header { display: flex; gap: 8px; align-items: center; max-width: 1200px; margin: 0 auto; padding: 14px 20px 0; }
 .pp-header h1 { font-size: 18px; margin: 0 auto 0 0; background: linear-gradient(90deg, #4f8ef7, #8b5cf6); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .pp-header small { color: var(--dsw-alias-label-primary, #1f2937); font-weight: normal; margin-left: 8px; -webkit-text-fill-color: var(--dsw-alias-label-primary, #1f2937);  opacity: .78; }
+.pp-sync { font-size: 12px; color: var(--dsw-alias-label-primary, #1f2937); opacity: .62; white-space: nowrap; }
+.pp-sync-err { font-size: 12px; color: #dc2626; border: 1px solid rgba(220,38,38,.45); background: rgba(220,38,38,.08); border-radius: 8px; padding: 4px 10px; cursor: pointer; white-space: nowrap; }
+.pp-ask-prog { font-size: 12px; color: var(--dsw-alias-label-primary, #1f2937); opacity: .72; margin: 2px 0 4px; }
 .pp-banner { background: linear-gradient(120deg, rgba(79,142,247,.14), rgba(139,92,246,.10)); border: 1px solid rgba(79,142,247,.4); border-radius: 10px; padding: 10px 16px; max-width: 1200px; margin: 10px auto 0; font-size: 13px; display: flex; gap: 10px; align-items: center; animation: pp-fade-up .3s cubic-bezier(.22,1,.36,1) backwards; }
 .pp-banner b.pp-b { color: #4f8ef7; }
 .pp-board { display: flex; gap: 12px; padding: 14px 20px; overflow-x: auto; }
@@ -689,8 +737,7 @@ window.__ModuleLoader__.load({
       // 100vh 会让面板底部永远被裁掉（滚不动的假象）。挂载后按面板顶边的
       // 实际位置动态设 maxHeight，窗口缩放时重算。
       const [need, setNeed] = useState('');
-      const [needOut, setNeedOut] = useState('');
-      const [needBox, setNeedBox] = useState(false);
+      const [needOuts, setNeedOuts] = useState([]);
       const lastKey = cfg.stations[cfg.stations.length - 1].key;
       const active = data.items.filter(it => normSt(it.station, cfg) !== lastKey)
         .sort((a, b) => cfg.stations.findIndex(s => s.key === normSt(a.station, cfg)) - cfg.stations.findIndex(s => s.key === normSt(b.station, cfg)));
@@ -701,13 +748,15 @@ window.__ModuleLoader__.load({
       function stOf(it) { return cfg.stations.find(s => s.key === normSt(it.station, cfg)); }
       function genNeed() {
         if (!need.trim()) return toast(t.needEmpty);
-        setNeedOut(t.needHeader.replace('{name}', name) + need.trim() + t.needTail);
-        setNeedBox(true);
+        const txt = t.needHeader.replace('{name}', name) + need.trim() + t.needTail;
+        setNeedOuts(prev => (prev[prev.length - 1] === txt ? prev : [...prev, txt]));
       }
+      // 没答的排前面，已答的留着可改：点选项或自己写都算答完，不会打一个字就整题消失
       const pending = [];
       for (const it of active) {
-        for (const a of (it.asks || [])) if (a && !a.answer) pending.push({ it, a });
+        for (const a of (it.asks || [])) if (a) pending.push({ it, a });
       }
+      pending.sort((x, y) => (x.a.answer ? 1 : 0) - (y.a.answer ? 1 : 0));
       const [replyOut, setReplyOut] = useState('');
       const [replyBox, setReplyBox] = useState(false);
       function setAskAnswer(it, a, val) {
@@ -736,7 +785,7 @@ window.__ModuleLoader__.load({
           for (const it of active) {
             const s = Math.floor((Date.now() - new Date(it.since || it.date || Date.now())) / 864e5);
             if (s > maxStall) maxStall = s;
-            for (const a of (it.accept || [])) { accAll++; if (a.done) accDone++; }
+            (it.accept || []).forEach((a, i) => { accAll++; if (it.acceptDone && it.acceptDone[i]) accDone++; });
           }
           return [
             pill('', t.capActive, active.length),
@@ -751,9 +800,9 @@ window.__ModuleLoader__.load({
           h('div', { className: 'pp-row' },
             h('button', { className: 'pp-btn primary', onClick: genNeed }, t.askBtn),
             h('span', { className: 'pp-tip' }, t.askTip)),
-          needBox ? h('div', { className: 'pp-copy' },
-            h('pre', null, needOut),
-            h('button', { className: 'pp-btn primary', onClick: () => copyText(needOut, toast, t) }, t.copy)) : null,
+          needOuts.map((o, oi) => h('div', { key: 'nd' + oi, className: 'pp-copy' },
+            h('pre', null, o),
+            h('button', { className: 'pp-btn primary', onClick: () => copyText(o, toast, t) }, t.copy))),
         ]),
         pending.length ? h('div', { key: 'pending', className: 'pp-card pp-ask' }, [
           h('h2', null, t.pendingTitle),
@@ -761,8 +810,16 @@ window.__ModuleLoader__.load({
           ...pending.map(({ it, a }, pi) => {
             const opt = (a.options || []).filter(Boolean);
             return h('div', { key: (a.qid || String(pi)), className: 'pp-ask', style: { borderTop: '1px solid rgba(124,58,237,.18)', paddingTop: '8px' } }, [
-              h('div', { className: 'pp-ask-meta' }, t.pendingAbout.replace('{goal}', it.goal)),
+              h('div', { className: 'pp-ask-meta' }, t.pendingAbout.replace('{goal}', it.goal),
+                a.answer ? h('span', { className: 'pp-ask-tag', style: { marginLeft: '8px' } }, t.pendingAnswered) : null),
               h('div', { className: 'pp-ask-q' }, a.text),
+              (() => {
+                const st = stOf(it);
+                const accAll = (it.accept || []).length;
+                const accDone = (it.accept || []).filter((_, i) => it.acceptDone && it.acceptDone[i]).length;
+                const line = [t.pendingProgress + (st ? st.name : it.station), accAll ? t.pendingAcc + accDone + '/' + accAll : '', it.doing ? t.pendingDoing + it.doing : ''].filter(Boolean).join(' · ');
+                return h('div', { className: 'pp-ask-prog' }, [line, a.progress ? h('span', { style: { display: 'block' } }, a.progress) : null]);
+              })(),
               opt.length ? h('div', { className: 'pp-row' }, opt.map((o, oi) =>
                 h('button', { key: oi, className: 'pp-btn' + (a.answer === o ? ' primary' : ''), onClick: () => setAskAnswer(it, a, o) }, o))) : null,
               h('input', { type: 'text', style: { width: '100%', boxSizing: 'border-box' }, value: a.answer || '', placeholder: t.pendingYour, onChange: e => setAskAnswer(it, a, e.target.value) }),
@@ -1265,6 +1322,7 @@ window.__ModuleLoader__.load({
                     it.product && it.product.use ? h('div', { className: 'pp-shelf-use' }, it.product.use) : null,
                     h('div', { className: 'pp-row' }, [
                       h('button', { className: 'pp-btn', onClick: () => { setEditId(it.id); setUseDraft(it.product && it.product.use || ''); } }, t.shelfRegister),
+                      it.product && it.product.use ? h('button', { className: 'pp-btn', onClick: () => copyText(it.product.use, toast, t) }, t.shelfCopyUse) : null,
                       h('button', { className: 'pp-btn primary', onClick: () => spawn(it) }, t.shelfSpawn),
                     ]),
                   ],
@@ -1312,7 +1370,34 @@ window.__ModuleLoader__.load({
       const [msg, setMsg] = useState('');
       const timer = useRef(null);
       const snapTimer = useRef(null);
+      const retryTimer = useRef(null);
       const revRef = useRef(() => 0);
+      const baseRef = useRef(null);   // 上次同步的数据快照（JSON），冲突合并用
+      const pendingRemote = useRef(null);
+      const tickRef = useRef(null);
+      const dataRef = useRef(data);
+      dataRef.current = data;
+      const [sync, setSync] = useState({ state: 'idle' });
+      function reportSync(s) {
+        if (!s) return;
+        if (s.state === 'ok') {
+          if (s.base) baseRef.current = s.base;
+          if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
+        }
+        setSync(s);
+        if (s.state === 'error' && s.retry && !retryTimer.current) {
+          retryTimer.current = setTimeout(() => {
+            retryTimer.current = null;
+            const d = dataRef.current;
+            if (d) pushState(d, cfg, revRef, toast, t, setData, reportSync, baseRef.current);
+          }, 5000);
+        }
+      }
+      function pushNow() {
+        if (retryTimer.current) { clearTimeout(retryTimer.current); retryTimer.current = null; }
+        const d = dataRef.current;
+        if (d) pushState(d, cfg, revRef, toast, t, setData, reportSync, baseRef.current);
+      }
       useEffect(() => {
         try { revRef.current = Number(localStorage.getItem('pipeline-panel-rev')) || 0; } catch (e) {}
         // 打开面板先拉一次远端：AI 在面板关着时写过的单子这里接住
@@ -1320,6 +1405,7 @@ window.__ModuleLoader__.load({
           if (typeof j.rev === 'number' && j.rev > revRef.current) {
             revRef.current = j.rev;
             try { localStorage.setItem('pipeline-panel-rev', String(j.rev)); } catch (e) {}
+            baseRef.current = JSON.stringify(j.data);
             setData(j.data);
             saveData(j.data);
           }
@@ -1330,24 +1416,63 @@ window.__ModuleLoader__.load({
         if (!data) return undefined;
         // 连续勾选/拖动只在停手 800ms 后推一次整板状态，不逐次 POST
         clearTimeout(snapTimer.current);
-        snapTimer.current = setTimeout(() => pushState(data, cfg, revRef, toast, t, setData), 800);
+        snapTimer.current = setTimeout(() => pushState(data, cfg, revRef, toast, t, setData, reportSync, baseRef.current), 800);
         return () => clearTimeout(snapTimer.current);
       }, [data]);
-      // AI 写板（ops 文件）5 秒内反映到面板；编辑输入框时让路，不抢焦点
+      // 远端变化：轮询兜底（3s）+ 可见性/失焦立刻拉；正在输入时先挂起，失焦再套用
       useEffect(() => {
-        const iv = setInterval(() => {
+        const applyRemote = j => {
+          if (typeof j.rev === 'number' && j.rev > revRef.current) {
+            revRef.current = j.rev;
+            try { localStorage.setItem('pipeline-panel-rev', String(j.rev)); } catch (e) {}
+            baseRef.current = JSON.stringify(j.data);
+            setData(j.data);
+            saveData(j.data);
+          }
+        };
+        const tick = () => pullState(j => {
           const el = document.activeElement;
-          if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return;
-          pullState(j => {
-            if (typeof j.rev === 'number' && j.rev > revRef.current) {
-              revRef.current = j.rev;
-              try { localStorage.setItem('pipeline-panel-rev', String(j.rev)); } catch (e) {}
-              setData(j.data);
-              saveData(j.data);
-            }
-          });
-        }, 5000);
-        return () => clearInterval(iv);
+          if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) { pendingRemote.current = j; return; }
+          pendingRemote.current = null;
+          applyRemote(j);
+        });
+        tickRef.current = tick;
+        const flush = () => {
+          setTimeout(() => {
+            const p = pendingRemote.current;
+            if (!p) return;
+            const el = document.activeElement;
+            if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return;
+            pendingRemote.current = null;
+            applyRemote(p);
+          }, 0);
+        };
+        const onVis = () => { if (document.visibilityState === 'visible') tick(); };
+        const iv = setInterval(tick, 3000);
+        document.addEventListener('visibilitychange', onVis);
+        document.addEventListener('focusout', flush);
+        return () => {
+          clearInterval(iv);
+          document.removeEventListener('visibilitychange', onVis);
+          document.removeEventListener('focusout', flush);
+          tickRef.current = null;
+        };
+      }, []);
+      // SSE：宿主写状态时推 rev，面板立刻拉；连不上就靠上面的轮询
+      useEffect(() => {
+        let es = null;
+        try {
+          if (typeof EventSource === 'undefined') return undefined;
+          es = new EventSource('/api/pipeline-panel/events');
+          es.onmessage = ev => {
+            try {
+              const m = JSON.parse(ev.data);
+              if (m && typeof m.rev === 'number' && m.rev > revRef.current && tickRef.current) tickRef.current();
+            } catch (e) {}
+          };
+          es.onerror = () => { try { es.close(); } catch (e) {} es = null; };
+        } catch (e) {}
+        return () => { try { if (es) es.close(); } catch (e) {} };
       }, []);
       useEffect(() => {
         try { localStorage.setItem('pipeline-panel-view', view); } catch (e) {}
@@ -1411,6 +1536,9 @@ window.__ModuleLoader__.load({
         h('style', null, css),
         h('div', { className: 'pp-header' }, [
           h('h1', null, t.title, h('small', null, cfg.stations.map(s => s.name).join(' → '))),
+          sync.state === 'saving' ? h('span', { className: 'pp-sync' }, t.syncSaving) : null,
+          sync.state === 'ok' ? h('span', { className: 'pp-sync' }, t.syncSaved + (sync.at ? ' ' + new Date(sync.at).toLocaleTimeString() : '')) : null,
+          sync.state === 'error' ? h('button', { className: 'pp-sync-err', title: t.syncFailedTip, onClick: pushNow }, t.syncFail) : null,
           view === 'ai' ? [
             h('button', { key: 'n', className: 'pp-btn primary', onClick: () => setModal('new') }, t.newCard),
             h('button', { key: 's', className: 'pp-btn', onClick: () => setModal('shelf') }, t.shelfBtn),
