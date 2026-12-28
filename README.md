@@ -124,6 +124,7 @@ This plugin is listed on the community index [awesome-dsh-plugin](https://github
 
 ## Compatibility / 兼容性
 
+- 3.0.1 — Fix: answers clicked in the panel were silently lost. The host registered its GET and POST handlers on the same exact route path; the webserver deduplicates routes by (kind, path), threw `duplicate exact route` and the plugin swallowed it, so POST landed in the read handler and returned `ok: true` without saving. The two are now one route that dispatches on `req.method` (GET/HEAD read; POST/PUT write with baseRev conflict → 409; 405 otherwise). / 3.0.1：修面板里点选项/写回静默丢失。宿主端把 GET 和 POST 挂在同一个 exact 路由路径上注册了两次，webserver 按 (kind, path) 去重、抛 duplicate exact route，被插件吞掉；POST 落到读路由上返回 ok:true 却没保存。现在合并为一条路由按 req.method 分派。
 - 3.0.0 — Tool-pipeline first: the brief view collects every pending decision into one「等你拍板」block (options + assistant's lean, answer in place, generate a decision reply). New `ask` / `answer` host ops; `askUser` is now an alias without defaults, deadlines or auto-adopt. / 3.0.0：主打工具流水线，简报页新增「等你拍板」集中问答与拍板回复生成；新增 `ask`/`answer` op，`askUser` 变为兼容别名（无默认值、期限与自动采纳）；看板不再自动按默认作答。
 - 2.0.9 — `engines.dsh` 放宽为 `>=0.3.0-rc.1 <0.5.0-0`，支持 DSH 0.4.0-rc.1（用到的宿主 API 在 0.4 中未变）。/ 2.0.9 widens `engines.dsh` to `>=0.3.0-rc.1 <0.5.0-0` so the panel loads on DSH 0.4.0-rc.1.
 

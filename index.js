@@ -349,19 +349,21 @@ export function apply(ctx) {
     return JSON.parse(body);
   }
 
-  // 面板读全量状态
-  const getState = { kind: 'exact', path: '/api/pipeline-panel/state', handler: async (req, res) => {
+  // 面板状态路由：GET 读，POST/PUT 写——同一个 (exact, path) 只能注册一次，
+  // webserver 按 path 去重、按 req.method 分派（route handler 自己看 method）。
+  // 以前 getState / putState 同路径注册两次，第二个被 duplicate 挡掉，POST 落到读 handler 上
+  // 返回 ok:true 却不保存——点选项静默丢失就是这个原因。
+  const stateRoute = { kind: 'exact', path: '/api/pipeline-panel/state', handler: async (req, res) => {
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      try {
+        const s = readState();
+        if (!s) return json(res, 200, { ok: true, empty: true });
+        json(res, 200, { ok: true, rev: s.rev, savedAt: s.savedAt, stations: s.stations, data: s.data });
+      } catch (err) { json(res, 500, { ok: false, error: err.message }); }
+      return;
+    }
+    if (req.method !== 'POST' && req.method !== 'PUT') return json(res, 405, { ok: false, error: 'method not allowed' });
     try {
-      const s = readState();
-      if (!s) return json(res, 200, { ok: true, empty: true });
-      json(res, 200, { ok: true, rev: s.rev, savedAt: s.savedAt, stations: s.stations, data: s.data });
-    } catch (err) { json(res, 500, { ok: false, error: err.message }); }
-  } };
-
-  // 面板写全量状态（带 baseRev 乐观冲突检测）
-  const putState = { kind: 'exact', path: '/api/pipeline-panel/state', handler: async (req, res) => {
-    try {
-      if (req.method !== 'POST' && req.method !== 'PUT') return json(res, 405, { ok: false, error: 'method not allowed' });
       const body = await readBody(req, res, 4 * 1024 * 1024);
       const cur = readState();
       const curRev = cur ? cur.rev : 0;
@@ -383,8 +385,7 @@ export function apply(ctx) {
       json(res, code, { ok: false, error: err.message });
     }
   } };
-
-  const routes = [getState, putState];
+  const routes = [stateRoute];
   const disposers = [];
   for (const route of routes) {
     try {
