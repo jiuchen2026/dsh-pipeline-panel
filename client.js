@@ -165,6 +165,7 @@ window.__ModuleLoader__.load({
         pendingProgress: '当前进度：', pendingDoing: '正在做：', pendingAcc: '验收 ',
         sendToAssistant: '发给助手', sending: '发送中…', sendOk: '已发给助手，他接着干', sendFail: '没发出去：',
         sendNoSvc: '找不到会话服务，先点复制吧', sendNoSession: '没找到当前会话（先打开对话再看板）', sendNoScope: '当前会话还没就绪，稍后再试', sendNoConv: '会话还没准备好，稍后再试',
+        sendToLabel: '发给：', sendToCurrent: '当前会话', sendToRunning: '运行中', sendToTip: '挑一个会话就点对点发过去，不挑就是当前会话',
         logTitle: '最近改动 · ', logSuffix: ' 条', logHint: '助手动了什么，这里都记着（最新在前）', logEmpty: '还没有改动记录',
         syncSaving: '保存中…', syncSaved: '已保存', syncFail: '⚠ 没存上，点这里重试', syncFailedTip: '改动先留在本机，宿主没收到',
         boardMerged: '看板刚被改过，本地修改已合并', shelfCopyUse: '复制用法',
@@ -251,6 +252,7 @@ window.__ModuleLoader__.load({
         pendingProgress: 'Now: ', pendingDoing: 'Working on: ', pendingAcc: 'checks ',
         sendToAssistant: 'Send to assistant', sending: 'Sending…', sendOk: 'Sent to the assistant', sendFail: 'Not sent: ',
         sendNoSvc: 'Session service unavailable — use Copy for now', sendNoSession: 'No current session (open a conversation first)', sendNoScope: 'Current session not ready, try again in a moment', sendNoConv: 'Conversation not ready, try again in a moment',
+        sendToLabel: 'Send to: ', sendToCurrent: 'Current session', sendToRunning: 'running', sendToTip: 'Pick a session to send point-to-point; leave it for the current one',
         logTitle: 'Recent changes · ', logSuffix: '', logHint: 'What the assistant did, newest first', logEmpty: 'No changes yet',
         syncSaving: 'Saving…', syncSaved: 'Saved', syncFail: '⚠ Not saved — click to retry', syncFailedTip: 'Changes stay on this device; the host did not receive them',
         boardMerged: 'Board changed elsewhere — local edits merged', shelfCopyUse: 'Copy usage',
@@ -574,6 +576,7 @@ window.__ModuleLoader__.load({
 .pp-fold-in { min-height: 0; overflow: hidden; }
     .pp-log { display: flex; gap: 10px; align-items: baseline; padding: 5px 2px; font-size: 12.5px; color: var(--dsw-alias-label-primary, #1f2937); border-bottom: 1px dashed rgba(127,127,127,.16); }
     .pp-log-at { flex: none; opacity: .55; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .pp-select { max-width: 230px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.35)); background: transparent; color: inherit; }
 .pp-search { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
 .pp-search input { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,.4)); border-radius: 8px; background: var(--dsw-alias-bg-secondary, transparent); color: var(--dsw-alias-label-primary, #1f2937); font-size: 13px; outline: none; }
 .pp-search input:focus { border-color: var(--dsw-alias-border-primary, rgba(127,127,127,.7)); }
@@ -746,7 +749,7 @@ window.__ModuleLoader__.load({
       }, []);
     }
 
-    function UserView({ data, setData, toast, t, cfg, name, sendToSession }) {
+    function UserView({ data, setData, toast, t, cfg, name, sendToSession, getTargets, subscribeTargets }) {
       // 内层原生滚动保留（惯性手感），但高度不按整屏算：嵌在聊天页里时
       // 100vh 会让面板底部永远被裁掉（滚不动的假象）。挂载后按面板顶边的
       // 实际位置动态设 maxHeight，窗口缩放时重算。
@@ -759,6 +762,15 @@ window.__ModuleLoader__.load({
       const [showDone, setShowDone] = useState(false);
       const [showLogs, setShowLogs] = useState(false);
       const [sending, setSending] = useState(false);
+      const [tgtId, setTgtId] = useState(() => { try { return localStorage.getItem('pipeline-panel-target') || ''; } catch (e) { return ''; } });
+      const [tgtList, setTgtList] = useState(() => (typeof getTargets === 'function' ? getTargets() : []));
+      useEffect(() => {
+        if (typeof getTargets !== 'function') return;
+        setTgtList(getTargets());
+        if (typeof subscribeTargets !== 'function') return;
+        try { const off = subscribeTargets(() => setTgtList(getTargets())); return typeof off === 'function' ? off : undefined; } catch (e) {}
+      }, []);
+      function chooseTarget(id) { setTgtId(id); try { localStorage.setItem('pipeline-panel-target', id); } catch (e) {} }
       const wrapRef = useRef(null);
       useFitScroll(wrapRef);
       function stOf(it) { return cfg.stations.find(s => s.key === normSt(it.station, cfg)); }
@@ -797,7 +809,8 @@ window.__ModuleLoader__.load({
         if (!replyOut) return toast(t.pendingEmpty);
         if (typeof sendToSession !== 'function') return toast(t.sendFail + t.sendNoSvc);
         setSending(true);
-        Promise.resolve(replyOut).then(txt => sendToSession(txt)).then(() => {
+        const target = tgtList.some(x => x.id === tgtId) ? tgtId : '';
+        Promise.resolve(replyOut).then(txt => sendToSession(txt, target || undefined)).then(() => {
           setSending(false);
           toast(t.sendOk);
         }).catch(err => {
@@ -862,6 +875,13 @@ window.__ModuleLoader__.load({
             h('pre', null, replyOut),
             h('div', { className: 'pp-row' },
               h('button', { className: 'pp-btn primary', onClick: () => copyText(replyOut, toast, t) }, t.copy),
+              typeof sendToSession === 'function' ? h('select', {
+                className: 'pp-select', value: tgtId, title: t.sendToTip,
+                onChange: e => chooseTarget(e.target.value),
+              }, [
+                h('option', { key: 'cur', value: '' }, t.sendToLabel + t.sendToCurrent),
+                ...tgtList.map(x => h('option', { key: x.id, value: x.id }, (x.running ? '● ' : '') + x.title)),
+              ]) : null,
               typeof sendToSession === 'function' ? h('button', { className: 'pp-btn primary', disabled: sending, onClick: sendReply }, sending ? t.sending : t.sendToAssistant) : null)) : null,
         ]) : null,
         h('div', { className: 'pp-h2' }, t.inProgress),
@@ -1407,7 +1427,7 @@ window.__ModuleLoader__.load({
     }
 
     /* ---------- 根组件 ---------- */
-    function Panel({ t, cfg, name, sendToSession }) {
+    function Panel({ t, cfg, name, sendToSession, getTargets, subscribeTargets }) {
       const [data, setData] = useState(() => loadData(cfg));
       const [view, setView] = useState(loadView);
       const [drawerId, setDrawerId] = useState(null);
@@ -1607,7 +1627,7 @@ window.__ModuleLoader__.load({
           }, title: t.bannerCloseTitle }, t.bannerClose),
         ]) : null,
         view === 'user'
-          ? h(UserView, { data, setData, toast, t, cfg, name, sendToSession })
+          ? h(UserView, { data, setData, toast, t, cfg, name, sendToSession, getTargets, subscribeTargets })
           : h(Board, { data, setData, openDetail: setDrawerId, toast, t, cfg }),
         drawerId ? h(Drawer, { data, setData, id: drawerId, onClose: () => setDrawerId(null), toast, t, cfg }) : null,
         modal === 'new' ? h(NewModal, { data, setData, onClose: () => setModal(null), toast, t, cfg }) : null,
@@ -1680,9 +1700,32 @@ window.__ModuleLoader__.load({
         const name = cfg.assistantName;
         const t = new Proxy(dict, { get: (o, k) => (k in o ? o[k] : T.zh[k] !== undefined ? T.zh[k] : k) });
 
-        // 拍板回复一键发给当前会话：sessions 服务找主视图会话 → scope → conversation.send
+        // 拍板回复点对点发给会话：默认当前会话；用户可在下拉里挑一个具体会话（retain 到这个会话再 conversation.send）
+        function sessionsService() { return ctx.sessions || (typeof ctx.get === 'function' ? ctx.get('sessions') : null); }
+        function listSessionTargets() {
+          const sessions = sessionsService();
+          if (!sessions || !sessions.list || typeof sessions.list.getSnapshot !== 'function') return [];
+          try {
+            const snap = sessions.list.getSnapshot();
+            const rows = [];
+            for (const id of (snap.ids || [])) {
+              const r = snap.byId && snap.byId[id];
+              if (!r || r.blank) continue;
+              rows.push({ id, title: String(r.displayTitle || r.title || id).slice(0, 48), running: !!r.running, updatedAt: r.updatedAt || 0 });
+            }
+            rows.sort((a, b) => (b.updatedAt - a.updatedAt) || ((b.running ? 1 : 0) - (a.running ? 1 : 0)));
+            return rows;
+          } catch (e) { return []; }
+        }
+        function subscribeSessionTargets(cb) {
+          const sessions = sessionsService();
+          try {
+            const off = sessions.list.subscribe(cb);
+            return typeof off === 'function' ? off : (off && typeof off.dispose === 'function' ? () => off.dispose() : () => {});
+          } catch (e) { return () => {}; }
+        }
         function currentSessionId() {
-          const sessions = ctx.sessions || (typeof ctx.get === 'function' ? ctx.get('sessions') : null);
+          const sessions = sessionsService();
           if (!sessions) return null;
           try {
             const snap = sessions.list && sessions.list.getSnapshot ? sessions.list.getSnapshot() : null;
@@ -1705,24 +1748,34 @@ window.__ModuleLoader__.load({
           } catch (e) {}
           return null;
         }
-        async function sendToSession(text) {
-          const sessions = ctx.sessions || (typeof ctx.get === 'function' ? ctx.get('sessions') : null);
+        async function sendToSession(text, targetId) {
+          const sessions = sessionsService();
           if (!sessions) throw new Error(t.sendNoSvc);
-          const id = currentSessionId();
+          const id = targetId || currentSessionId();
           if (!id) throw new Error(t.sendNoSession);
-          const sc = typeof sessions.scope === 'function' ? sessions.scope(id) : null;
-          if (!sc) throw new Error(t.sendNoScope);
-          const conv = sc.conversation || (typeof sc.get === 'function' ? sc.get('conversation') : null);
-          if (!conv || typeof conv.send !== 'function') throw new Error(t.sendNoConv);
-          await conv.send(String(text));
-          return true;
+          let ref = null;
+          try {
+            let sc = typeof sessions.scope === 'function' ? sessions.scope(id) : null;
+            if (!sc && typeof sessions.retain === 'function') {
+              ref = sessions.retain(id, { source: 'pipelinePanel' });
+              if (ref && ref.ready) await ref.ready;
+              sc = typeof sessions.scope === 'function' ? sessions.scope(id) : null;
+            }
+            if (!sc) throw new Error(t.sendNoScope);
+            const conv = sc.conversation || (typeof sc.get === 'function' ? sc.get('conversation') : null);
+            if (!conv || typeof conv.send !== 'function') throw new Error(t.sendNoConv);
+            await conv.send(String(text));
+            return true;
+          } finally {
+            try { if (ref && typeof ref.release === 'function') ref.release(); } catch (e) {}
+          }
         }
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist', id: 'pipeline-panel', order: 50, label: () => dict.sidebarLabel,
         }, PanelIcon));
         ctx.slots.inject('main', () => ctx.slots.register({
           name: 'main', key: 'pipeline-panel', id: 'pipeline-panel',
-        }, () => h(Panel, { t, cfg, name, sendToSession })));
+        }, () => h(Panel, { t, cfg, name, sendToSession, getTargets: listSessionTargets, subscribeTargets: subscribeSessionTargets })));
         // SideCard（右缘悬浮钮）按用户要求下线：功能代码保留，不注入
       },
     };
