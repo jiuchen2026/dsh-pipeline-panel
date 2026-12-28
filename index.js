@@ -336,6 +336,33 @@ function applyOp(state, op) {
   return { ok: false, error: 'unknown op: ' + kind };
 }
 
+function clipText(v, n) {
+  const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  return s.length > n ? s.slice(0, n) + '…' : s;
+}
+/** 把一条成功应用的操作翻译成给人看的一句话（最近改动日志用）。 */
+function describeOp(op, r, preGoal) {
+  const g = preGoal ? '「' + clipText(preGoal, 24) + '」' : '';
+  const kind = op && op.op;
+  if (kind === 'addCard') return '新建 ' + (op.goal ? '「' + clipText(op.goal, 24) + '」' : '');
+  if (kind === 'pushCard') return '推进' + g + ' → ' + (r.station || '?') + (r.waived ? '（例外放行）' : '') + (r.spawned ? '（已开下一期）' : '');
+  if (kind === 'tickAccept') return '勾选验收' + g;
+  if (kind === 'setAccept') return '更新验收清单' + g;
+  if (kind === 'updateCard') return '更新规格' + g;
+  if (kind === 'note') return '记一笔' + g + '：' + clipText(op.text, 30);
+  if (kind === 'delCard') return '删除' + g;
+  if (kind === 'setProduct') return '登记成品用法' + g;
+  if (kind === 'spawnCard') return '派生 ' + (op.goal ? '「' + clipText(op.goal, 24) + '」' : g);
+  if (kind === 'testReport') return (op.pass === false ? '测试没过' : '测试通过') + g + '：' + clipText(op.text, 30);
+  if (kind === 'setDoing') return '进度' + g + '：' + clipText(op.text, 30);
+  if (kind === 'setDeps') return '更新依赖' + g;
+  if (kind === 'setUnverified') return '更新未验证清单' + g;
+  if (kind === 'ask' || kind === 'askUser') return '发来拍板' + g + '：' + clipText(op.text, 30);
+  if (kind === 'answer') return '收到拍板' + g + '：' + clipText(op.answer, 30);
+  if (kind === 'setTemplate') return '沉淀检查模板「' + clipText(op.type, 20) + '」';
+  return '';
+}
+
 /** 扫描并应用 AI 指令文件；有则写回 state 并留结果文件。 */
 function applyOpsFile(log) {
   if (!existsSync(opsPath())) return;
@@ -351,14 +378,27 @@ function applyOpsFile(log) {
   }
   const state = readState() || { rev: 0, savedAt: null, stations: null, data: { items: [], logs: [] } };
   const results = [];
+  const changes = [];
   let applied = 0;
   for (const op of (ops.ops || []).slice(0, 100)) {
+    const pre = op && op.id && state.data && Array.isArray(state.data.items) ? state.data.items.find(x => x.id === op.id) : null;
+    const preGoal = pre ? pre.goal : '';
     const r = applyOp(state, op);
-    if (r.ok) applied++;
+    if (r.ok) {
+      applied++;
+      const d = describeOp(op, r, preGoal);
+      if (d) changes.push({ at: new Date().toISOString(), op: op.op, text: d });
+    }
     results.push({ op: op.op, id: op.id || undefined, ok: r.ok, error: r.error, newId: r.id, station: r.station });
   }
   state.rev += 1;
   state.savedAt = new Date().toISOString();
+  if (changes.length) {
+    const data = state.data || (state.data = { items: [], logs: [] });
+    if (!Array.isArray(data.logs)) data.logs = [];
+    data.logs.push(...changes);
+    if (data.logs.length > 200) data.logs = data.logs.slice(-200);
+  }
   writeState(state);
   writeFileSync(opsResultPath(), JSON.stringify({ at: state.savedAt, rev: state.rev, applied, results }, null, 2));
   try { rmSync(opsPath()); } catch (e) {}

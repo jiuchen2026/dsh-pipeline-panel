@@ -163,6 +163,9 @@ window.__ModuleLoader__.load({
         pendingTitle: '等你拍板', pendingHint: '拿不准的事助手不会猜默认——先把别的推完，攒到这里一起问。点选项或自己写，回一次就行。', pendingNone: '眼下不用你拍板，助手在往前走。',
         pendingCount: ' 个待你拍板', pendingYour: '你的回答…（例：按选项一，再顺手加个导出按钮）', pendingReply: '生成拍板回复', pendingEmpty: '还没有填答案', pendingHeader: '【{name}·拍板回复】\n', pendingAbout: '关于「{goal}」', pendingAnswered: '已答', pendingTip: '答完点「生成拍板回复」复制到对话里发给助手',
         pendingProgress: '当前进度：', pendingDoing: '正在做：', pendingAcc: '验收 ',
+        sendToAssistant: '发给助手', sending: '发送中…', sendOk: '已发给助手，他接着干', sendFail: '没发出去：',
+        sendNoSvc: '找不到会话服务，先点复制吧', sendNoSession: '没找到当前会话（先打开对话再看板）', sendNoScope: '当前会话还没就绪，稍后再试', sendNoConv: '会话还没准备好，稍后再试',
+        logTitle: '最近改动 · ', logSuffix: ' 条', logHint: '助手动了什么，这里都记着（最新在前）', logEmpty: '还没有改动记录',
         syncSaving: '保存中…', syncSaved: '已保存', syncFail: '⚠ 没存上，点这里重试', syncFailedTip: '改动先留在本机，宿主没收到',
         boardMerged: '看板刚被改过，本地修改已合并', shelfCopyUse: '复制用法',
         bannerLede: '你提需求、看进展、答拍板；建卡、推进、自测、修都是助手的活。',
@@ -246,6 +249,9 @@ window.__ModuleLoader__.load({
         pendingTitle: 'Decisions waiting on you', pendingHint: "The assistant won't guess defaults — it pushes on what it can and batches these here. Pick an option or write your own, then reply once.", pendingNone: 'Nothing needs your call right now — the assistant is moving ahead.',
         pendingCount: ' decision(s) waiting', pendingYour: 'Your answer… (e.g. option 1, plus an export button)', pendingReply: 'Generate decision reply', pendingEmpty: 'No answers yet', pendingHeader: '【{name} · Decisions】\n', pendingAbout: 'About "{goal}"', pendingAnswered: 'Answered', pendingTip: 'Click "Generate decision reply", copy it, and send it to the assistant',
         pendingProgress: 'Now: ', pendingDoing: 'Working on: ', pendingAcc: 'checks ',
+        sendToAssistant: 'Send to assistant', sending: 'Sending…', sendOk: 'Sent to the assistant', sendFail: 'Not sent: ',
+        sendNoSvc: 'Session service unavailable — use Copy for now', sendNoSession: 'No current session (open a conversation first)', sendNoScope: 'Current session not ready, try again in a moment', sendNoConv: 'Conversation not ready, try again in a moment',
+        logTitle: 'Recent changes · ', logSuffix: '', logHint: 'What the assistant did, newest first', logEmpty: 'No changes yet',
         syncSaving: 'Saving…', syncSaved: 'Saved', syncFail: '⚠ Not saved — click to retry', syncFailedTip: 'Changes stay on this device; the host did not receive them',
         boardMerged: 'Board changed elsewhere — local edits merged', shelfCopyUse: 'Copy usage',
         bannerLede: 'You request, watch, and decide; cards, pushing, testing and fixing are the assistant\'s job.',
@@ -433,6 +439,12 @@ window.__ModuleLoader__.load({
       setData({ ...data, items: [...data.items] });
       if (!viaDrop) toast(t.pushTitle + target.name + t.pushedSuffix);
     }
+    function fmtLogAt(ts) {
+      const d = new Date(ts);
+      if (isNaN(d.getTime())) return '';
+      const p = n => (n < 10 ? '0' : '') + n;
+      return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    }
     function copyText(t, toast, dict) {
       const done = () => toast(dict.copied);
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -560,6 +572,8 @@ window.__ModuleLoader__.load({
 .pp-fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .32s cubic-bezier(.22,1,.36,1), opacity .26s ease; }
 .pp-fold.open { grid-template-rows: 1fr; opacity: 1; }
 .pp-fold-in { min-height: 0; overflow: hidden; }
+    .pp-log { display: flex; gap: 10px; align-items: baseline; padding: 5px 2px; font-size: 12.5px; color: var(--dsw-alias-label-primary, #1f2937); border-bottom: 1px dashed rgba(127,127,127,.16); }
+    .pp-log-at { flex: none; opacity: .55; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pp-search { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
 .pp-search input { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--dsw-alias-border-secondary, rgba(127,127,127,.4)); border-radius: 8px; background: var(--dsw-alias-bg-secondary, transparent); color: var(--dsw-alias-label-primary, #1f2937); font-size: 13px; outline: none; }
 .pp-search input:focus { border-color: var(--dsw-alias-border-primary, rgba(127,127,127,.7)); }
@@ -732,7 +746,7 @@ window.__ModuleLoader__.load({
       }, []);
     }
 
-    function UserView({ data, setData, toast, t, cfg, name }) {
+    function UserView({ data, setData, toast, t, cfg, name, sendToSession }) {
       // 内层原生滚动保留（惯性手感），但高度不按整屏算：嵌在聊天页里时
       // 100vh 会让面板底部永远被裁掉（滚不动的假象）。挂载后按面板顶边的
       // 实际位置动态设 maxHeight，窗口缩放时重算。
@@ -743,6 +757,8 @@ window.__ModuleLoader__.load({
         .sort((a, b) => cfg.stations.findIndex(s => s.key === normSt(a.station, cfg)) - cfg.stations.findIndex(s => s.key === normSt(b.station, cfg)));
       const done = data.items.filter(it => normSt(it.station, cfg) === lastKey).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       const [showDone, setShowDone] = useState(false);
+      const [showLogs, setShowLogs] = useState(false);
+      const [sending, setSending] = useState(false);
       const wrapRef = useRef(null);
       useFitScroll(wrapRef);
       function stOf(it) { return cfg.stations.find(s => s.key === normSt(it.station, cfg)); }
@@ -775,6 +791,19 @@ window.__ModuleLoader__.load({
         if (!lines.length) return toast(t.pendingEmpty);
         setReplyOut(t.pendingHeader.replace('{name}', name) + lines.join('\n'));
         setReplyBox(true);
+      }
+      function sendReply() {
+        if (sending) return;
+        if (!replyOut) return toast(t.pendingEmpty);
+        if (typeof sendToSession !== 'function') return toast(t.sendFail + t.sendNoSvc);
+        setSending(true);
+        Promise.resolve(replyOut).then(txt => sendToSession(txt)).then(() => {
+          setSending(false);
+          toast(t.sendOk);
+        }).catch(err => {
+          setSending(false);
+          toast(t.sendFail + (err && err.message ? err.message : String(err || '')));
+        });
       }
       return h('div', { ref: wrapRef, className: 'pp-wrap pp-user' }, [
         h('div', { className: 'pp-card pp-hello' },
@@ -831,7 +860,9 @@ window.__ModuleLoader__.load({
             h('span', { className: 'pp-tip' }, t.pendingTip)),
           replyBox ? h('div', { className: 'pp-copy' },
             h('pre', null, replyOut),
-            h('button', { className: 'pp-btn primary', onClick: () => copyText(replyOut, toast, t) }, t.copy)) : null,
+            h('div', { className: 'pp-row' },
+              h('button', { className: 'pp-btn primary', onClick: () => copyText(replyOut, toast, t) }, t.copy),
+              typeof sendToSession === 'function' ? h('button', { className: 'pp-btn primary', disabled: sending, onClick: sendReply }, sending ? t.sending : t.sendToAssistant) : null)) : null,
         ]) : null,
         h('div', { className: 'pp-h2' }, t.inProgress),
         active.length ? active.map(it => h(UCard, { key: it.id, it, toast, t, cfg, name, lastKey, stOf }))
@@ -843,6 +874,23 @@ window.__ModuleLoader__.load({
           h('div', { key: 'doneFold', className: 'pp-fold' + (showDone ? ' open' : '') },
             h('div', { className: 'pp-fold-in' }, done.map(it => h(UCard, { key: it.id, it, toast, t, cfg, name, lastKey, stOf })))),
         ] : null,
+        (() => {
+          const logs = Array.isArray(data.logs) ? data.logs : [];
+          if (!logs.length) return null;
+          return [
+            h('div', { key: 'logsgrp', className: 'pp-grp' + (showLogs ? ' open' : ''), onClick: () => setShowLogs(!showLogs) },
+              h('span', { className: 'pp-chev' + (showLogs ? ' open' : '') }, '▸'),
+              t.logTitle + logs.length + t.logSuffix),
+            h('div', { key: 'logsFold', className: 'pp-fold' + (showLogs ? ' open' : '') },
+              h('div', { className: 'pp-fold-in' }, [
+                h('div', { key: 'lghint', className: 'pp-tip', style: { marginBottom: '6px' } }, t.logHint),
+                ...logs.slice(-30).reverse().map((e, i) => h('div', { key: 'lg' + i, className: 'pp-log' }, [
+                  h('span', { className: 'pp-log-at' }, fmtLogAt(e.at)),
+                  h('span', null, e.text || ''),
+                ])),
+              ])),
+          ];
+        })(),
       ]);
     }
 
@@ -1359,7 +1407,7 @@ window.__ModuleLoader__.load({
     }
 
     /* ---------- 根组件 ---------- */
-    function Panel({ t, cfg, name }) {
+    function Panel({ t, cfg, name, sendToSession }) {
       const [data, setData] = useState(() => loadData(cfg));
       const [view, setView] = useState(loadView);
       const [drawerId, setDrawerId] = useState(null);
@@ -1559,7 +1607,7 @@ window.__ModuleLoader__.load({
           }, title: t.bannerCloseTitle }, t.bannerClose),
         ]) : null,
         view === 'user'
-          ? h(UserView, { data, setData, toast, t, cfg, name })
+          ? h(UserView, { data, setData, toast, t, cfg, name, sendToSession })
           : h(Board, { data, setData, openDetail: setDrawerId, toast, t, cfg }),
         drawerId ? h(Drawer, { data, setData, id: drawerId, onClose: () => setDrawerId(null), toast, t, cfg }) : null,
         modal === 'new' ? h(NewModal, { data, setData, onClose: () => setModal(null), toast, t, cfg }) : null,
@@ -1616,7 +1664,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale'],
+      inject: ['slots', 'locale', 'sessions'],
       apply(ctx) {
         // 界面语言：打开面板时读一次，切换语言后刷新生效（README 边界里说明）
         let lang = 'zh';
@@ -1631,12 +1679,50 @@ window.__ModuleLoader__.load({
         dict.pushedSuffix = lang === 'en' ? '' : '了';
         const name = cfg.assistantName;
         const t = new Proxy(dict, { get: (o, k) => (k in o ? o[k] : T.zh[k] !== undefined ? T.zh[k] : k) });
+
+        // 拍板回复一键发给当前会话：sessions 服务找主视图会话 → scope → conversation.send
+        function currentSessionId() {
+          const sessions = ctx.sessions || (typeof ctx.get === 'function' ? ctx.get('sessions') : null);
+          if (!sessions) return null;
+          try {
+            const snap = sessions.list && sessions.list.getSnapshot ? sessions.list.getSnapshot() : null;
+            const ids = snap && Array.isArray(snap.ids) ? snap.ids : (snap && snap.byId ? Object.keys(snap.byId) : []);
+            for (const id of ids) {
+              try {
+                const handle = sessions.retainInfo && sessions.retainInfo(id);
+                const info = handle && typeof handle.getSnapshot === 'function' ? handle.getSnapshot() : null;
+                if (info && info.retainedBy && (info.retainedBy.mainView || 0) > 0) return id;
+              } catch (e) {}
+            }
+          } catch (e) {}
+          try {
+            const raw = localStorage.getItem('dsh.sessions.current');
+            if (raw) {
+              const o = JSON.parse(raw);
+              const sid = typeof o === 'string' ? o : (o && (o.sessionId || (o.value && o.value.sessionId) || (o.state && o.state.sessionId)));
+              if (sid) return sid;
+            }
+          } catch (e) {}
+          return null;
+        }
+        async function sendToSession(text) {
+          const sessions = ctx.sessions || (typeof ctx.get === 'function' ? ctx.get('sessions') : null);
+          if (!sessions) throw new Error(t.sendNoSvc);
+          const id = currentSessionId();
+          if (!id) throw new Error(t.sendNoSession);
+          const sc = typeof sessions.scope === 'function' ? sessions.scope(id) : null;
+          if (!sc) throw new Error(t.sendNoScope);
+          const conv = sc.conversation || (typeof sc.get === 'function' ? sc.get('conversation') : null);
+          if (!conv || typeof conv.send !== 'function') throw new Error(t.sendNoConv);
+          await conv.send(String(text));
+          return true;
+        }
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist', id: 'pipeline-panel', order: 50, label: () => dict.sidebarLabel,
         }, PanelIcon));
         ctx.slots.inject('main', () => ctx.slots.register({
           name: 'main', key: 'pipeline-panel', id: 'pipeline-panel',
-        }, () => h(Panel, { t, cfg, name })));
+        }, () => h(Panel, { t, cfg, name, sendToSession })));
         // SideCard（右缘悬浮钮）按用户要求下线：功能代码保留，不注入
       },
     };

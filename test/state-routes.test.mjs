@@ -156,6 +156,11 @@ if (card) {
   check('T14 ops ask 写入 progress/options/lean', ask && ask.progress === '需求已理清，正在写雏形' && ask.options.length === 2 && ask.lean === '倾向 A' && ask.answer === '', JSON.stringify(ask));
 }
 
+// 3.2.0：ops 应用后写一条给人看的「最近改动」日志
+const logsNow = Array.isArray(st2.data.logs) ? st2.data.logs : [];
+check('T17 ops 改动写入 data.logs', logsNow.some(e => /新建/.test(e.text)) && logsNow.some(e => /发来拍板/.test(e.text)), JSON.stringify(logsNow));
+check('T17b 日志每条带 at/op/text', logsNow.every(e => e && typeof e.at === 'string' && e.at && typeof e.op === 'string' && typeof e.text === 'string'));
+
 for (const h of disposeHandlers) h();
 check('T15 dispose 清掉路由', routes.size === 0, 'size=' + routes.size);
 check('T16 没有 reqlog 探针文件', !existsSync(join(home, '.dsh', 'storages', 'pipeline-panel-req.log')));
