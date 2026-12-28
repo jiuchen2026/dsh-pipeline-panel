@@ -35,6 +35,14 @@ A [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) side
 - **Recent changes log / 最近改动** — every successful assistant `ops` write is translated into a plain-language line (new card, pushed station, asks, notes, test reports …) and kept in `data.logs` (last 200), shown in a collapsed「最近改动」drawer in the brief view. / 助手每次经 ops 写板成功都会翻译成一句人话（新建、推站、提问、记一笔、测试记录……），记进 `data.logs`（留最近 200 条），简报视图里折叠在「最近改动」里。
 - **Pending decisions, batched / 等你拍板·一次回清** — when the assistant hits a choice it can't make, it keeps moving on what it can and parks the question on the card with options and its own lean (no guessed defaults, no auto-adopt). All open questions collect in one 「等你拍板」 block in the brief view so you answer once and generate a ready-to-paste reply. / AI 拿不准的事不猜默认也不停下，先做别的，把问题攒在「等你拍板」里，每题给选项和倾向，你一次答完、生成回复发回对话。
 
+- **One-click accept / 一键验收** — brief cards carry「验收通过，归档」and「有意见，发回负责会话」buttons; typed feedback is sent straight to the card's owner session. / 简报卡上带「验收通过，归档」和「有意见，发回负责会话」，写好的意见直接发给负责会话。
+- **Owner session per card / 每卡记负责会话** — the host records the session that created a card (`session` on an op or the file name of `ops.d/<session>.json`) as `owner`; decision replies go back to each card's owner session by default, grouped per session. / 宿主把建卡的会话记进 `owner`（op 的 `session` 或 `ops.d/<会话>.json` 文件名）；拍板回复默认按负责会话分组发回。
+- **Direct request send / 需求直发** — each generated request text gets a「直发给助手」button that sends it straight into the current conversation. / 生成的需求文字旁多一个「直发给助手」，一键发进当前会话。
+- **Progress summary on brief cards / 简报卡进度摘要** — a brief card shows the latest doing / note / test / progress line with its time without opening details. / 简报卡不开详情也能看到最近一条进展（在做什么 / 备注 / 测试 / 进度）和时间。
+- **Reopen shipped cards / 归档返工** — archived cards get a「返工」button that moves them back to the first station and clears acceptance ticks. / 归档卡上加「返工」，一键打回需求站并清空验收勾选。
+- **Desktop toast for decisions / 拍板桌面通知** — when the assistant files an `ask` via ops, the host pops a small Windows toast (PowerShell + WPF) so you notice even with the panel closed. / AI 通过 ops 挂出拍板问题时，宿主弹一个 Windows 桌面小窗提醒。
+- **Per-session ops files / 每会话独立 ops 文件** — besides the legacy single `pipeline-panel.ops.json`, assistants can write `pipeline-panel.ops.d/<session>.json`; each file is claimed atomically, applied in its own rev bump, and answered in `pipeline-panel.ops-result.d/<file>`. / 除了旧的 ops 单文件，还支持 `pipeline-panel.ops.d/<会话>.json` 每会话独立文件，独立回执，互不抢文件。
+
 ## Install / 安装
 
 **From npm（推荐 / recommended）:**
@@ -94,7 +102,7 @@ If you are an AI assistant whose user mentions this board (「流水线看板 / 
 
 ### AI write-back / AI 写板（file tools）
 
-You can also drive the board directly — no user action needed. Write a JSON file to `~/.dsh/storages/pipeline-panel.ops.json` with your file tools; the host scans it every ~2s, applies the ops (optimistic-lock on `rev`), deletes the file, and writes per-op results to `pipeline-panel.ops-result.json` (check `applied` and each `ok`). The host pushes the change to the panel over SSE (`/api/pipeline-panel/events`) the moment an op is applied, with a 3 s polling fallback. / 你也可以直接写板：用文件工具把 JSON 指令写到上述 ops 文件，宿主约 2 秒扫描应用（按 `rev` 乐观锁防并发）、随后删文件，并把逐条结果写进 `ops-result.json`（看 `applied` 与每条 `ok`）；宿主应用 ops 后通过 SSE（`/api/pipeline-panel/events`）立刻推给面板，3 秒轮询兜底。
+You can also drive the board directly — no user action needed. Write a JSON file to `~/.dsh/storages/pipeline-panel.ops.json` with your file tools; the host scans it every ~2s, applies the ops (optimistic-lock on `rev`), deletes the file, and writes per-op results to `pipeline-panel.ops-result.json` (check `applied` and each `ok`). Alternatively write one file per session under `pipeline-panel.ops.d/<session>.json` (same JSON shape; each file is claimed, applied and answered in `pipeline-panel.ops-result.d/<file>`), and set `session` on an op to record the card's owner session. The host pushes the change to the panel over SSE (`/api/pipeline-panel/events`) the moment an op is applied, with a 3 s polling fallback. / 你也可以直接写板：用文件工具把 JSON 指令写到上述 ops 文件，宿主约 2 秒扫描应用（按 `rev` 乐观锁防并发）、随后删文件，并把逐条结果写进 `ops-result.json`（看 `applied` 与每条 `ok`）；宿主应用 ops 后通过 SSE（`/api/pipeline-panel/events`）立刻推给面板，3 秒轮询兜底。
 
 ```json
 {"ops":[
@@ -110,7 +118,7 @@ You can also drive the board directly — no user action needed. Write a JSON fi
 ]}
 ```
 
-Ops: `addCard` (returns `newId`; requires `goal`, station defaults to the first), `pushCard` (advance one station; the last station enforces the acceptance gate — unticked items reject the push), `tickAccept`, `setAccept`, `updateCard` (edits `goal`/`type`/`path`/`input`/`output`/`edge`), `note` (appends `{at, text}`), `testReport` (appends `{at, pass, text}` to the card's test log; `pass` defaults to true), `setProduct` (archived cards only; registers a one-line usage note), `spawnCard` (spawn a new card from an archived one, returns `newId`), `ask` (parks a pending decision with `options`, `lean` and optional `progress`, returns `qid`), `answer` (writes the user's decision back), `delCard`. Batch several ops in one file; they apply in order and a bad op fails alone (`results[].ok`). / 各 op 语义如上：`pushCard` 推进一站，最后一站有证据门——验收没勾完会被拒；`testReport` 往质检记录追加一条；`setProduct` 给归档卡登记成品用法；`spawnCard` 从成品派生新单。多条 op 一次批量下，按序应用，单条失败不影响其余。
+Ops: `addCard` (returns `newId`; requires `goal`, station defaults to the first), `pushCard` (advance one station; the last station enforces the acceptance gate — unticked items reject the push), `tickAccept`, `setAccept`, `updateCard` (edits `goal`/`type`/`path`/`input`/`output`/`edge`), `note` (appends `{at, text}`), `testReport` (appends `{at, pass, text}` to the card's test log; `pass` defaults to true), `setProduct` (archived cards only; registers a one-line usage note), `spawnCard` (spawn a new card from an archived one, returns `newId`), `ask` (parks a pending decision with `options`, `lean` and optional `progress`, returns `qid`), `answer` (writes the user's decision back), `reopen` (moves an archived card back to the first station and clears acceptance ticks), `delCard`. Batch several ops in one file; they apply in order and a bad op fails alone (`results[].ok`). / 各 op 语义如上：`pushCard` 推进一站，最后一站有证据门——验收没勾完会被拒；`testReport` 往质检记录追加一条；`setProduct` 给归档卡登记成品用法；`spawnCard` 从成品派生新单。多条 op 一次批量下，按序应用，单条失败不影响其余。
 
 Collaboration ops / 协作类 op：
 
@@ -125,6 +133,7 @@ Collaboration ops / 协作类 op：
 This plugin is listed on the community index [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) and installable from npm as [`dsh-pipeline-panel`](https://www.npmjs.com/package/dsh-pipeline-panel). / 本插件已收录于社区索引 awesome-dsh-plugin，npm 包名 `dsh-pipeline-panel`。
 
 ## Compatibility / 兼容性
+- 3.4.0 — One-click accept/reject on brief cards, owner session per card (replies grouped by owner), direct request send, progress summary on brief cards, reopen for shipped cards, Windows desktop toast on new `ask` ops, per-session `ops.d` files with per-file receipts, and the `reopen` op. / 3.4.0：简报卡一键验收（通过归档 / 有意见发回负责会话）、每卡记负责会话且拍板按负责会话分组发回、需求直发、简报卡进度摘要、归档卡返工、拍板桌面通知、每会话独立 ops 文件与独立回执、新增 `reopen` op。
 - 3.3.1 — Fix「发给助手」: fetch the scoped conversation service with `sc.get('conversation')` instead of reading it as a property（the property proxy needs an inject declaration and threw `cannot get property "conversation" without inject`, so the toast showed but nothing was sent）. / 3.3.1：修复「发给助手」——作用域会话的 conversation 服务改用 `sc.get('conversation')` 严取（属性代理要求注入声明，之前报 `cannot get property "conversation" without inject`，点了只弹提示发不出去）。
 
 - 3.3.0 — Point-to-point sending: a session picker next to「发给助手」in the decision-reply box (defaults to the current conversation; lists non-blank sessions from `sessions.list` with running state). Picking another session retains it on demand (`sessions.retain`), awaits readiness, sends via that session's scoped `conversation.send` and releases the reference, so any session with the pipeline-board skill can continue the card. / 3.3.0：点对点发送——拍板回复框「发给助手」旁新增会话下拉（默认当前会话，列出 `sessions.list` 的非空白会话并标运行中）。挑了别的会话就按需 `sessions.retain` 它，等就绪后经该会话作用域的 `conversation.send` 发过去，发完释放引用；装了流水线技能的任意会话都能接棒推卡。

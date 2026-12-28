@@ -165,7 +165,8 @@ window.__ModuleLoader__.load({
         pendingProgress: '当前进度：', pendingDoing: '正在做：', pendingAcc: '验收 ',
         sendToAssistant: '发给助手', sending: '发送中…', sendOk: '已发给助手，他接着干', sendFail: '没发出去：',
         sendNoSvc: '找不到会话服务，先点复制吧', sendNoSession: '没找到当前会话（先打开对话再看板）', sendNoScope: '当前会话还没就绪，稍后再试', sendNoConv: '会话还没准备好，稍后再试',
-        sendToLabel: '发给：', sendToCurrent: '当前会话', sendToRunning: '运行中', sendToTip: '挑一个会话就点对点发过去，不挑就是当前会话',
+        sendToLabel: '发给：', sendToCurrent: '按负责会话', sendToRunning: '运行中', sendToTip: '挑一个会话就整条发过去；不挑就按每张卡的负责会话分别发',
+        uzPass: '验收通过，归档', uzReject: '有意见，发回负责会话', ownerLabel: '负责会话：', reopen: '返工（打回需求站）', reworked: '已打回需求站，重新排上', sendNeed: '直发给助手', progressLabel: '最新进展：',
         logTitle: '最近改动 · ', logSuffix: ' 条', logHint: '助手动了什么，这里都记着（最新在前）', logEmpty: '还没有改动记录',
         syncSaving: '保存中…', syncSaved: '已保存', syncFail: '⚠ 没存上，点这里重试', syncFailedTip: '改动先留在本机，宿主没收到',
         boardMerged: '看板刚被改过，本地修改已合并', shelfCopyUse: '复制用法',
@@ -252,7 +253,8 @@ window.__ModuleLoader__.load({
         pendingProgress: 'Now: ', pendingDoing: 'Working on: ', pendingAcc: 'checks ',
         sendToAssistant: 'Send to assistant', sending: 'Sending…', sendOk: 'Sent to the assistant', sendFail: 'Not sent: ',
         sendNoSvc: 'Session service unavailable — use Copy for now', sendNoSession: 'No current session (open a conversation first)', sendNoScope: 'Current session not ready, try again in a moment', sendNoConv: 'Conversation not ready, try again in a moment',
-        sendToLabel: 'Send to: ', sendToCurrent: 'Current session', sendToRunning: 'running', sendToTip: 'Pick a session to send point-to-point; leave it for the current one',
+        sendToLabel: 'Send to: ', sendToCurrent: 'Owner sessions', sendToRunning: 'running', sendToTip: 'Pick a session to send the whole reply; leave it to send to each card owner',
+        uzPass: 'Accept & archive', uzReject: 'Needs work → send to owner', ownerLabel: 'Owner session: ', reopen: 'Reopen (back to Intake)', reworked: 'Reopened at the first station', sendNeed: 'Send directly', progressLabel: 'Latest: ',
         logTitle: 'Recent changes · ', logSuffix: '', logHint: 'What the assistant did, newest first', logEmpty: 'No changes yet',
         syncSaving: 'Saving…', syncSaved: 'Saved', syncFail: '⚠ Not saved — click to retry', syncFailedTip: 'Changes stay on this device; the host did not receive them',
         boardMerged: 'Board changed elsewhere — local edits merged', shelfCopyUse: 'Copy usage',
@@ -515,6 +517,7 @@ window.__ModuleLoader__.load({
 .pp-stall { color: #d97706; font-size: 11px; font-weight: bold; white-space: nowrap; }
 .pp-stall.hot { color: #dc2626; }
 .pp-doing { font-size: 12px; color: #2563eb; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-prog { font-size: 12px; color: var(--dsw-alias-label-secondary, #6b7280); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pp-recur-tag { color: #7c3aed; font-size: 11px; font-weight: bold; }
 .pp-verify { font-size: 11px; font-weight: bold; opacity: .85; }
 .pp-wait { font-size: 11px; color: #d97706; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -648,7 +651,7 @@ window.__ModuleLoader__.load({
     /* ---------- 简报视图 ---------- */
     // 顶层定义：组件引用必须稳定，否则面板重渲染（如弹 toast）会把卡片
     // 连同用户正在输入的答案一起卸载重建。
-    function UCard({ it, toast, t, cfg, name, lastKey, stOf }) {
+    function UCard({ it, toast, t, cfg, name, lastKey, stOf, onPass, onReject, onReopen }) {
       const cardRef = useRef(null);
       // 入场动画状态由 React 管：直接 add('pp-in') 会在 det 翻转重渲染时
       // 被 JSX className 整体重写冲掉，卡片闪回入场前（点开就「缩没」）。
@@ -674,6 +677,8 @@ window.__ModuleLoader__.load({
       const npend = (it.asks || []).filter(a => a && !a.answer).length;
       const pct = checkPct(it, cfg);
       const st = stOf(it);
+      const isArch = !!(st && st.key === lastKey);
+      const lp = latestProgress(it);
       function genAns() {
         const lines = [];
         (it.questions || []).forEach((q, qi) => {
@@ -700,6 +705,18 @@ window.__ModuleLoader__.load({
             nq ? h('span', { className: 'pp-ask-tag' }, nq + t.questionsWaiting) : null,
             npend ? h('span', { className: 'pp-ask-tag' }, npend + t.pendingCount) : null),
           it.doing ? h('div', { className: 'pp-doing' }, '▸ ' + it.doing) : null,
+          (lp && !(it.doing && String(lp.text).indexOf(it.doing) >= 0)) ? h('div', { className: 'pp-prog' }, t.progressLabel + lp.text + (lp.at ? ' · ' + fmtLogAt(lp.at) : '')) : null,
+          (!isArch && typeof onPass === 'function') ? h('div', { className: 'pp-row' }, [
+            h('button', { key: 'ok', className: 'pp-btn primary', onClick: e => { e.stopPropagation(); onPass(it); } }, t.uzPass),
+            typeof onReject === 'function' ? h('button', { key: 'rej', className: 'pp-btn', onClick: e => {
+              e.stopPropagation();
+              const msg = fbOut || (fb.trim() ? t.fbHeader.replace('{name}', name).replace('{goal}', it.goal) + fb.trim() : '');
+              if (!msg) { setDet(true); toast(t.fbEmpty); return; }
+              onReject(it, msg);
+            } }, t.uzReject) : null,
+          ]) : null,
+          (isArch && typeof onReopen === 'function') ? h('div', { className: 'pp-row' },
+            h('button', { className: 'pp-btn', onClick: e => { e.stopPropagation(); onReopen(it); } }, t.reopen)) : null,
         ]),
         det ? h('div', { key: 'd' + it.id, className: 'pp-detail', onClick: e => e.stopPropagation() }, [
           h('h3', null, it.goal),
@@ -707,6 +724,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'line' },
             h('b', null, t.now), (st && st.userHint) || it.station,
             st && st.key === lastKey ? t.nowDone : t.nowWip),
+          it.owner ? h('div', { className: 'line' }, h('b', null, t.ownerLabel), it.owner) : null,
           it.output ? h('div', { className: 'line' }, h('b', null, t.outputs), it.output) : null,
           nq ? [
             h('div', { key: 'qh', className: 'line', style: { marginTop: '10px' } }, h('b', null, name + t.asksYou)),
@@ -731,6 +749,17 @@ window.__ModuleLoader__.load({
             h('button', { className: 'pp-btn primary', onClick: () => copyText(fbOut, toast, t) }, t.copy)) : null,
         ]) : null,
       ];
+    }
+
+    function latestProgress(it) {
+      const items = [];
+      for (const nt of (it.notes || [])) if (nt && nt.text) items.push({ at: nt.at || '', text: nt.text });
+      for (const ts of (it.tests || [])) if (ts && ts.text) items.push({ at: ts.at || '', text: (ts.pass === false ? '✗ ' : '✓ ') + ts.text });
+      for (const a of (it.asks || [])) if (a && a.progress) items.push({ at: a.at || '', text: a.progress });
+      if (it.doing) items.push({ at: it.since || '', text: '▸ ' + it.doing });
+      if (!items.length) return null;
+      items.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+      return items[items.length - 1];
     }
 
     // 面板嵌在宿主页里，外层滚动不可靠：给 wrap 设「视口剩余高度」的内层滚动。
@@ -771,6 +800,31 @@ window.__ModuleLoader__.load({
         try { const off = subscribeTargets(() => setTgtList(getTargets())); return typeof off === 'function' ? off : undefined; } catch (e) {}
       }, []);
       function chooseTarget(id) { setTgtId(id); try { localStorage.setItem('pipeline-panel-target', id); } catch (e) {} }
+      function sendToOwner(text, owner) {
+        if (typeof sendToSession !== 'function') { toast(t.sendFail + t.sendNoSvc); return Promise.resolve(); }
+        return Promise.resolve(sendToSession(text, owner || undefined)).then(() => toast(t.sendOk)).catch(err => { toast(t.sendFail + (err && err.message ? err.message : String(err || ''))); });
+      }
+      function passCard(it) {
+        it.acceptDone = it.acceptDone || {};
+        (it.accept || []).forEach((_, i) => { it.acceptDone[i] = true; });
+        const target = cfg.stations[cfg.stations.length - 1];
+        if (normSt(it.station, cfg) === target.key) { it.done = true; setData({ ...data, items: [...data.items] }); toast(t.uzPass); return; }
+        moveCard(data, setData, toast, t, cfg, it, target, false);
+      }
+      function rejectCard(it, msg) {
+        if (!msg) { toast(t.fbEmpty); return; }
+        sendToOwner(msg, it.owner);
+      }
+      function reopenCard(it) {
+        const now = new Date().toISOString();
+        const first = cfg.stations[0];
+        it.station = first.key; it.done = false; it.since = now; it.stamps = it.stamps || {}; it.stamps[first.key] = now;
+        it.acceptDone = {}; delete it.waive; delete it.doing;
+        it.notes = Array.isArray(it.notes) ? it.notes : [];
+        it.notes.push({ at: now, text: '用户返工，打回' + first.name });
+        setData({ ...data, items: [...data.items] });
+        toast(t.reworked);
+      }
       const wrapRef = useRef(null);
       useFitScroll(wrapRef);
       function stOf(it) { return cfg.stations.find(s => s.key === normSt(it.station, cfg)); }
@@ -793,24 +847,38 @@ window.__ModuleLoader__.load({
         a.answeredAt = ans ? new Date().toISOString() : '';
         setData({ ...data, items: [...data.items] });
       }
-      function genReply() {
-        const lines = [];
+      function ownerCards() {
+        const groups = new Map();
         for (const it of data.items) {
           for (const a of (it.asks || [])) {
-            if (a && a.answer) lines.push('· [' + it.goal + '] ' + a.text + '\n  → ' + a.answer);
+            if (!(a && a.answer)) continue;
+            const key = it.owner || '';
+            if (!groups.has(key)) groups.set(key, { owner: key, lines: [] });
+            groups.get(key).lines.push('· [' + it.goal + '] ' + a.text + '\n  → ' + a.answer);
           }
         }
-        if (!lines.length) return toast(t.pendingEmpty);
-        setReplyOut(t.pendingHeader.replace('{name}', name) + lines.join('\n'));
+        return [...groups.values()];
+      }
+      function genReply() {
+        const groups = ownerCards();
+        if (!groups.length) return toast(t.pendingEmpty);
+        setReplyOut(t.pendingHeader.replace('{name}', name) + groups.map(g => g.lines.join('\n')).join('\n'));
         setReplyBox(true);
       }
       function sendReply() {
         if (sending) return;
-        if (!replyOut) return toast(t.pendingEmpty);
+        const groups = ownerCards();
+        if (!groups.length) return toast(t.pendingEmpty);
         if (typeof sendToSession !== 'function') return toast(t.sendFail + t.sendNoSvc);
+        let tasks;
+        if (tgtList.some(x => x.id === tgtId)) {
+          // 用户显式指定了会话：整条回复发给它
+          tasks = [[tgtId, replyOut || (t.pendingHeader.replace('{name}', name) + groups.map(g => g.lines.join('\n')).join('\n'))]];
+        } else {
+          tasks = groups.map(g => [g.owner || undefined, t.pendingHeader.replace('{name}', name) + g.lines.join('\n')]);
+        }
         setSending(true);
-        const target = tgtList.some(x => x.id === tgtId) ? tgtId : '';
-        Promise.resolve(replyOut).then(txt => sendToSession(txt, target || undefined)).then(() => {
+        tasks.reduce((p, pair) => p.then(() => sendToSession(pair[1], pair[0])), Promise.resolve()).then(() => {
           setSending(false);
           toast(t.sendOk);
         }).catch(err => {
@@ -844,7 +912,14 @@ window.__ModuleLoader__.load({
             h('span', { className: 'pp-tip' }, t.askTip)),
           needOuts.map((o, oi) => h('div', { key: 'nd' + oi, className: 'pp-copy' },
             h('pre', null, o),
-            h('button', { className: 'pp-btn primary', onClick: () => copyText(o, toast, t) }, t.copy))),
+            h('div', { className: 'pp-row' }, [
+              h('button', { key: 'cp', className: 'pp-btn primary', onClick: () => copyText(o, toast, t) }, t.copy),
+              typeof sendToSession === 'function' ? h('button', { key: 'sd', className: 'pp-btn', disabled: sending, onClick: () => {
+                if (sending) return;
+                setSending(true);
+                Promise.resolve(sendToSession(o, undefined)).then(() => { setSending(false); toast(t.sendOk); }).catch(err => { setSending(false); toast(t.sendFail + (err && err.message ? err.message : String(err || ''))); });
+              } }, sending ? t.sending : t.sendNeed) : null,
+            ]))),
         ]),
         pending.length ? h('div', { key: 'pending', className: 'pp-card pp-ask' }, [
           h('h2', null, t.pendingTitle),
@@ -885,14 +960,14 @@ window.__ModuleLoader__.load({
               typeof sendToSession === 'function' ? h('button', { className: 'pp-btn primary', disabled: sending, onClick: sendReply }, sending ? t.sending : t.sendToAssistant) : null)) : null,
         ]) : null,
         h('div', { className: 'pp-h2' }, t.inProgress),
-        active.length ? active.map(it => h(UCard, { key: it.id, it, toast, t, cfg, name, lastKey, stOf }))
+        active.length ? active.map(it => h(UCard, { key: it.id, it, toast, t, cfg, name, lastKey, stOf, onPass: passCard, onReject: rejectCard, onReopen: reopenCard }))
           : h('div', { className: 'pp-empty' }, t.noneActive),
         done.length ? [
           h('div', { key: 'grp', className: 'pp-grp' + (showDone ? ' open' : ''), onClick: () => setShowDone(!showDone) },
             h('span', { className: 'pp-chev' + (showDone ? ' open' : '') }, '▸'),
             t.shipped + done.length + t.shippedSuffix),
           h('div', { key: 'doneFold', className: 'pp-fold' + (showDone ? ' open' : '') },
-            h('div', { className: 'pp-fold-in' }, done.map(it => h(UCard, { key: it.id, it, toast, t, cfg, name, lastKey, stOf })))),
+            h('div', { className: 'pp-fold-in' }, done.map(it => h(UCard, { key: it.id, it, toast, t, cfg, name, lastKey, stOf, onPass: passCard, onReject: rejectCard, onReopen: reopenCard })))),
         ] : null,
         (() => {
           const logs = Array.isArray(data.logs) ? data.logs : [];

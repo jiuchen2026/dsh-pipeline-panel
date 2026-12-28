@@ -4,7 +4,7 @@
 //   - SSE 事件路由推送 rev 与断开清理
 //   - 写前滚动备份（上限 BACKUP_KEEP=10）
 //   - ops 文件通道：addCard / ask(progress)
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -160,6 +160,56 @@ if (card) {
 const logsNow = Array.isArray(st2.data.logs) ? st2.data.logs : [];
 check('T17 ops 改动写入 data.logs', logsNow.some(e => /新建/.test(e.text)) && logsNow.some(e => /发来拍板/.test(e.text)), JSON.stringify(logsNow));
 check('T17b 日志每条带 at/op/text', logsNow.every(e => e && typeof e.at === 'string' && e.at && typeof e.op === 'string' && typeof e.text === 'string'));
+
+
+// ---- 3.4.0: ops.d 每会话独立文件 + owner 记账 + reopen ----
+const opsDir = join(home, '.dsh', 'storages', 'pipeline-panel.ops.d');
+const opsResultDir = join(home, '.dsh', 'storages', 'pipeline-panel.ops-result.d');
+mkdirSync(opsDir, { recursive: true });
+const sessA = 'session-test-aaaa';
+const sessB = 'session-test-bbbb';
+writeFileSync(join(opsDir, sessA + '.json'), JSON.stringify({ ops: [{ op: 'addCard', goal: '并发测试卡A', type: '工具', accept: ['一'] }] }), 'utf8');
+writeFileSync(join(opsDir, sessB + '.json'), JSON.stringify({ ops: [{ op: 'addCard', goal: '并发测试卡B', type: '工具', accept: ['二'] }] }), 'utf8');
+await sleep(2800);
+let st3 = JSON.parse(readFileSync(stateFile, 'utf8'));
+const cardA = st3.data.items.find(x => x.goal === '并发测试卡A');
+const cardB = st3.data.items.find(x => x.goal === '并发测试卡B');
+check('T18 ops.d 两文件并发都被应用', !!cardA && !!cardB, JSON.stringify(st3.data.items.map(x => x.goal)));
+check('T18b 两个文件处理完都被删掉', !existsSync(join(opsDir, sessA + '.json')) && !existsSync(join(opsDir, sessB + '.json')));
+check('T18c 按文件名记负责会话 owner', !!(cardA && cardA.owner === sessA && cardB && cardB.owner === sessB), (cardA && cardA.owner) + '|' + (cardB && cardB.owner));
+const resA = existsSync(join(opsResultDir, sessA + '.json')) ? JSON.parse(readFileSync(join(opsResultDir, sessA + '.json'), 'utf8')) : null;
+check('T18d 每个文件有独立回执 ops-result.d/<file>', !!(resA && resA.applied === 1 && resA.results[0].ok === true && resA.results[0].newId), JSON.stringify(resA));
+
+// op.session 覆盖文件名，且能顺带把 owner 记到卡上
+writeFileSync(join(opsDir, sessA + '.json'), JSON.stringify({ ops: [{ op: 'note', id: cardA.id, text: 'hi', session: 'explicit-sess' }] }), 'utf8');
+await sleep(2600);
+st3 = JSON.parse(readFileSync(stateFile, 'utf8'));
+const cardA2 = st3.data.items.find(x => x.id === cardA.id);
+check('T18e op.session 优先记 owner', !!(cardA2 && cardA2.owner === 'explicit-sess'), cardA2 && cardA2.owner);
+
+// 推站到归档（证据门：accept 未勾）→ tick → push → reopen
+writeFileSync(opsFile, JSON.stringify({ ops: [
+  { op: 'pushCard', id: cardA.id }, { op: 'pushCard', id: cardA.id }, { op: 'pushCard', id: cardA.id },
+  { op: 'pushCard', id: cardA.id }, { op: 'tickAccept', id: cardA.id, index: 0 }, { op: 'pushCard', id: cardA.id },
+] }), 'utf8');
+await sleep(2600);
+st3 = JSON.parse(readFileSync(stateFile, 'utf8'));
+let ca = st3.data.items.find(x => x.id === cardA.id);
+check('T19 推 4 站到归档', !!(ca && ca.station === '归档' && ca.done === true), ca && ca.station);
+writeFileSync(opsFile, JSON.stringify({ ops: [{ op: 'reopen', id: cardA.id }] }), 'utf8');
+await sleep(2600);
+st3 = JSON.parse(readFileSync(stateFile, 'utf8'));
+ca = st3.data.items.find(x => x.id === cardA.id);
+check('T20 reopen 打回第一站且清验收', !!(ca && ca.station === '需求' && ca.done === false && Object.keys(ca.acceptDone || {}).length === 0), JSON.stringify(ca && { st: ca.station, done: ca.done, acc: ca.acceptDone }));
+check('T20b 返工写进 data.logs 与备注', st3.data.logs.some(e => /返工/.test(e.text)) && (ca.notes || []).some(nn => /返工/.test(nn.text)));
+
+// 该环境没装 Notification 服务时也不该崩（非 win32 直接跳过）
+writeFileSync(opsFile, JSON.stringify({ ops: [{ op: 'ask', id: cardA.id, text: '通知冒烟测试？', options: ['是', '否'], lean: '是' }] }), 'utf8');
+await sleep(2600);
+st3 = JSON.parse(readFileSync(stateFile, 'utf8'));
+ca = st3.data.items.find(x => x.id === cardA.id);
+check('T21 ask 在 ops.d 通道照常工作', !!(ca.asks && ca.asks.some(a => a.text === '通知冒烟测试？')));
+try { rmSync(opsDir, { recursive: true, force: true }); rmSync(opsResultDir, { recursive: true, force: true }); } catch {}
 
 for (const h of disposeHandlers) h();
 check('T15 dispose 清掉路由', routes.size === 0, 'size=' + routes.size);

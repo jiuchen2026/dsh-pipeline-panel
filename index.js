@@ -14,6 +14,10 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const NOTIFY_PS = fileURLToPath(new URL('./notify.ps1', import.meta.url));
 
 export const inject = ['webServer'];
 
@@ -33,6 +37,15 @@ function opsPath() {
 }
 function opsResultPath() {
   return join(storageDir(), 'pipeline-panel.ops-result.json');
+}
+function opsDir() {
+  return join(storageDir(), 'pipeline-panel.ops.d');
+}
+function opsResultDir() {
+  return join(storageDir(), 'pipeline-panel.ops-result.d');
+}
+function jobResultPath(name) {
+  return join(opsResultDir(), name);
 }
 
 const BACKUP_KEEP = 10;
@@ -126,7 +139,7 @@ function applyOp(state, op) {
       unverified: Array.isArray(op.unverified) ? op.unverified.map(x => String(x).slice(0, 200)).slice(0, 10) : [],
       stamps: {},
       asks: [],
-      questions: [], checks: {}, done: false, ai: true,
+      questions: [], checks: {}, done: false, ai: true, owner: '',
     };
     it.stamps[it.station] = new Date().toISOString();
     items.push(it);
@@ -248,6 +261,7 @@ function applyOp(state, op) {
       edge: it.edge || '',
       accept: Array.isArray(op.accept) ? op.accept.map(a => String(a).slice(0, 200)) : [],
       basedOn: it.id,
+      owner: it.owner || '',
       recurrence: it.recurrence || '',
       stamps: {},
       asks: [],
@@ -323,6 +337,26 @@ function applyOp(state, op) {
     return { ok: true, qid: a.qid || '' };
   }
 
+  // 返工：归档卡打回第一站重走，验收勾选清空
+  if (kind === 'reopen') {
+    const stations = state.stations || DEFAULT_STATIONS;
+    const first = stations[0];
+    const last = stations[stations.length - 1];
+    if (it.station !== last) return { ok: false, error: 'reopen only on archived cards' };
+    const now = new Date().toISOString();
+    it.station = first;
+    it.done = false;
+    it.since = now;
+    it.stamps = it.stamps || {};
+    it.stamps[first] = now;
+    it.acceptDone = {};
+    delete it.waive;
+    delete it.doing;
+    it.notes = Array.isArray(it.notes) ? it.notes : [];
+    it.notes.push({ at: now, text: '用户返工，打回' + first });
+    return { ok: true, station: first };
+  }
+
   // 模板沉淀：把提炼出的检查项写进某类型的自检清单（与内置 CONFIG 合并生效）
   if (kind === 'setTemplate') {
     const tp = String(op.type || '').trim().slice(0, 40);
@@ -359,50 +393,113 @@ function describeOp(op, r, preGoal) {
   if (kind === 'setUnverified') return '更新未验证清单' + g;
   if (kind === 'ask' || kind === 'askUser') return '发来拍板' + g + '：' + clipText(op.text, 30);
   if (kind === 'answer') return '收到拍板' + g + '：' + clipText(op.answer, 30);
+  if (kind === 'reopen') return '返工' + g + ' → ' + (r.station || '?');
   if (kind === 'setTemplate') return '沉淀检查模板「' + clipText(op.type, 20) + '」';
   return '';
 }
 
-/** 扫描并应用 AI 指令文件；有则写回 state 并留结果文件。 */
-function applyOpsFile(log) {
-  if (!existsSync(opsPath())) return;
-  let ops;
+/** 收集待处理指令源：旧版单文件 + 每会话独立文件目录（先改名认领，避免两个写者撞同一个文件）。 */
+function claimOpsJobs() {
+  const jobs = [];
   try {
-    ops = JSON.parse(readFileSync(opsPath(), 'utf8'));
-    if (Array.isArray(ops)) ops = { ops };
-  } catch (err) {
-    writeFileSync(opsResultPath(), JSON.stringify({ at: new Date().toISOString(), applied: 0, errors: ['ops file unreadable: ' + err.message] }, null, 2));
-    try { rmSync(opsPath()); } catch (e) {}
-    log('ops file unreadable: ' + err.message);
-    return;
-  }
-  const state = readState() || { rev: 0, savedAt: null, stations: null, data: { items: [], logs: [] } };
-  const results = [];
-  const changes = [];
-  let applied = 0;
-  for (const op of (ops.ops || []).slice(0, 100)) {
-    const pre = op && op.id && state.data && Array.isArray(state.data.items) ? state.data.items.find(x => x.id === op.id) : null;
-    const preGoal = pre ? pre.goal : '';
-    const r = applyOp(state, op);
-    if (r.ok) {
-      applied++;
-      const d = describeOp(op, r, preGoal);
-      if (d) changes.push({ at: new Date().toISOString(), op: op.op, text: d });
+    if (existsSync(opsPath())) {
+      const proc = opsPath() + '.proc';
+      try { renameSync(opsPath(), proc); jobs.push({ file: proc, name: 'pipeline-panel.ops.json' }); } catch (e) {}
     }
-    results.push({ op: op.op, id: op.id || undefined, ok: r.ok, error: r.error, newId: r.id, station: r.station });
+  } catch (e) {}
+  try {
+    if (existsSync(opsDir())) {
+      for (const f of readdirSync(opsDir())) {
+        if (f.slice(-5) !== '.json') continue;
+        const src = join(opsDir(), f);
+        const proc = join(opsDir(), '~' + f + '.proc');
+        try { renameSync(src, proc); jobs.push({ file: proc, name: f }); } catch (e) {}
+      }
+    }
+  } catch (e) {}
+  return jobs;
+}
+
+/** 桌面通知：AI 发来拍板问题（ops ask）时弹一个小窗；PowerShell + WPF，win32 only */
+function notifyDesktop(title, body) {
+  try {
+    if (process.platform !== 'win32') return;
+    if (!existsSync(NOTIFY_PS)) return;
+    const payload = Buffer.from(JSON.stringify({ t: title, b: body }), 'utf8').toString('base64');
+    const child = spawn('powershell.exe', ['-NoProfile', '-STA', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', NOTIFY_PS], {
+      detached: true, stdio: 'ignore', windowsHide: true,
+      env: Object.assign({}, process.env, { PP_NOTIFY: payload }),
+    });
+    child.on('error', () => {});
+    if (typeof child.unref === 'function') child.unref();
+  } catch (e) {}
+}
+
+/** 扫描并应用 AI 指令：兼容旧的单文件 ops.json，也支持 ops.d/<会话>.json 每会话独立文件。 */
+function applyOpsFile(log) {
+  const jobs = claimOpsJobs();
+  if (!jobs.length) return;
+  let state = readState() || { rev: 0, savedAt: null, stations: null, data: { items: [], logs: [] } };
+  for (const job of jobs) {
+    let ops;
+    try {
+      ops = JSON.parse(readFileSync(job.file, 'utf8'));
+      if (Array.isArray(ops)) ops = { ops };
+    } catch (err) {
+      mkdirSync(opsResultDir(), { recursive: true });
+      const bad = JSON.stringify({ at: new Date().toISOString(), applied: 0, errors: ['ops file unreadable: ' + err.message] }, null, 2);
+      writeFileSync(opsResultPath(), bad);
+      try { writeFileSync(jobResultPath(job.name), bad); } catch (e) {}
+      try { rmSync(job.file); } catch (e) {}
+      log('ops file unreadable (' + job.name + '): ' + err.message);
+      continue;
+    }
+    const results = [];
+    const changes = [];
+    const asks = [];
+    let applied = 0;
+    const fileSession = job.name === 'pipeline-panel.ops.json' ? '' : job.name.replace(/\.json$/i, '');
+    for (const op of (ops.ops || []).slice(0, 100)) {
+      const pre = op && op.id && state.data && Array.isArray(state.data.items) ? state.data.items.find(x => x.id === op.id) : null;
+      const preGoal = pre ? pre.goal : '';
+      const r = applyOp(state, op);
+      if (r.ok) {
+        applied++;
+        // 记账负责会话：优先 op.session/op.owner，其次 ops.d 文件名（约定用会话 id 命名）
+        const session = String((op && (op.session || op.owner)) || fileSession || '').trim().slice(0, 80);
+        if (session) {
+          const tid = r.id || (op && op.id);
+          const card = tid && state.data && Array.isArray(state.data.items) ? state.data.items.find(x => x.id === tid) : null;
+          if (card) card.owner = session;
+        }
+        const d = describeOp(op, r, preGoal);
+        if (d) changes.push({ at: new Date().toISOString(), op: op.op, text: d });
+        if (op && (op.op === 'ask' || op.op === 'askUser')) {
+          const askCard = (op.id && state.data && Array.isArray(state.data.items)) ? state.data.items.find(x => x.id === op.id) : null;
+          asks.push({ goal: askCard ? askCard.goal : '', text: String(op.text || '').slice(0, 120) });
+        }
+      }
+      results.push({ op: op && op.op, id: op && op.id || undefined, ok: r.ok, error: r.error, newId: r.id, station: r.station, qid: r.qid });
+    }
+    state.rev += 1;
+    state.savedAt = new Date().toISOString();
+    if (changes.length) {
+      const data = state.data || (state.data = { items: [], logs: [] });
+      if (!Array.isArray(data.logs)) data.logs = [];
+      data.logs.push(...changes);
+      if (data.logs.length > 200) data.logs = data.logs.slice(-200);
+    }
+    writeState(state);
+    const result = { at: state.savedAt, rev: state.rev, applied, results };
+    writeFileSync(opsResultPath(), JSON.stringify(result, null, 2));
+    try { mkdirSync(opsResultDir(), { recursive: true }); writeFileSync(jobResultPath(job.name), JSON.stringify(result, null, 2)); } catch (e) {}
+    try { rmSync(job.file); } catch (e) {}
+    log('applied ' + applied + ' op(s) from ' + job.name + ', rev=' + state.rev);
+    if (asks.length) {
+      const body = asks.slice(0, 3).map(a => (a.goal ? '「' + clipText(a.goal, 24) + '」' : '') + clipText(a.text, 80)).join('\n');
+      notifyDesktop('流水线看板 · 等你拍板', body);
+    }
   }
-  state.rev += 1;
-  state.savedAt = new Date().toISOString();
-  if (changes.length) {
-    const data = state.data || (state.data = { items: [], logs: [] });
-    if (!Array.isArray(data.logs)) data.logs = [];
-    data.logs.push(...changes);
-    if (data.logs.length > 200) data.logs = data.logs.slice(-200);
-  }
-  writeState(state);
-  writeFileSync(opsResultPath(), JSON.stringify({ at: state.savedAt, rev: state.rev, applied, results }, null, 2));
-  try { rmSync(opsPath()); } catch (e) {}
-  log('applied ' + applied + ' op(s), rev=' + state.rev);
 }
 
 export function apply(ctx) {
