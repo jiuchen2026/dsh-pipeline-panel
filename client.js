@@ -1762,7 +1762,7 @@ window.__ModuleLoader__.load({
               sc = typeof sessions.scope === 'function' ? sessions.scope(id) : null;
             }
             if (!sc) throw new Error(t.sendNoScope);
-            const conv = sc.conversation || (typeof sc.get === 'function' ? sc.get('conversation') : null);
+            const conv = typeof sc.get === 'function' ? sc.get('conversation') : null;
             if (!conv || typeof conv.send !== 'function') throw new Error(t.sendNoConv);
             await conv.send(String(text));
             return true;
