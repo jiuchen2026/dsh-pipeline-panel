@@ -106,7 +106,7 @@ window.__ModuleLoader__.load({
         newCard: '＋ 新需求单', exportData: '导出数据', importData: '导入数据',
         toWorkbench: '工作台（AI 操作）', toBrief: '回到简报页',
         banner1: '流水线怎么走，三步：',
-        bannerSteps: ['① 点右上「＋ 新需求单」把想法填成规格表', '② 拖着卡片一站一站往右推（拖到哪站就是走到哪步）', '③ 点开卡片逐条勾验收标准和自检清单，进度条会涨'],
+        bannerSteps: ['① 一句话提需求，点「生成需求文字」发给助手', '② 助手建卡并自己把卡一站一站往前推（带 AI 标签的卡）', '③ 你在「等你拍板」里答问题，交付后在成品库拿工具'],
         bannerClose: '知道了 ✕', bannerCloseTitle: '关掉这条引导',
         hello1: '这条流水线是助手做东西用的。你只管三件事：', hello2: '提需求 → 看进展 → 给意见', hello3: '，捶规格、写代码、跑测试都是助手的活。',
         askTitle: '想造个什么工具？一句话就开工', askPlaceholder: '比如：帮我每天把周报模板填好',
@@ -159,7 +159,10 @@ window.__ModuleLoader__.load({
         unvSection: '未验证清单', unvEmpty: '没有待验证的点', unvPlaceholder: '还没验证的点，一条一个', unvAdd: '加上', delUnv: '删掉这条',
         waiveLabel: '清单没勾完也要推？填个理由放行一次', waiveBtn: '放行推进', waiveNeedReason: '放行要写理由，哪怕是「活很小不用管」',
         tplGroup: '提炼出的检查项', extractBtn: '把没过的提炼进模板', extractDone: '提炼了 {n} 条进「{type}」模板', extractEmpty: '没有新的「没过」记录可提炼',
-        asksSection: 'AI 的提问', askDefault: '默认：', askUntil: '期限：', askBy: '（过期自动按默认走）', askAdopt: '采纳默认', askDismiss: '忽略', adoptedNote: '问：{q} → 答：{a}（采纳默认）',
+        asksSection: '待拍板的问题', askDefault: '我的倾向：', askLean: '我的倾向：', askDismiss: '忽略',
+        pendingTitle: '等你拍板', pendingHint: '拿不准的事助手不会猜默认——先把别的推完，攒到这里一起问。点选项或自己写，回一次就行。', pendingNone: '眼下不用你拍板，助手在往前走。',
+        pendingCount: ' 个待你拍板', pendingYour: '你的回答…', pendingReply: '生成拍板回复', pendingEmpty: '还没有填答案', pendingHeader: '【{name}·拍板回复】\n', pendingAbout: '关于「{goal}」', pendingAnswered: '已答', pendingTip: '答完点「生成拍板回复」复制到对话里发给助手',
+        bannerLede: '你提需求、看进展、答拍板；建卡、推进、自测、修都是助手的活。',
         notePlaceholder: '补一条进展备注…', noteAdd: '记', noteEmpty: '写点内容再记', delNote: '删掉备注', noNotes: '还没有备注',
         searchPh: '搜单子——标题、类型、路径都行',
         stallSuffix: ' 天没动',
@@ -183,7 +186,7 @@ window.__ModuleLoader__.load({
         newCard: '＋ New card', exportData: 'Export', importData: 'Import',
         toWorkbench: 'Workbench (AI)', toBrief: 'Back to brief',
         banner1: 'How the line runs, three steps: ',
-        bannerSteps: ['① "＋ New card" at the top right turns the idea into a spec', '② Drag the card rightward, station by station', '③ Open the card and tick the acceptance items — the progress bar grows'],
+        bannerSteps: ['① Describe the tool in one sentence and send the generated request to the assistant', '② The assistant creates the card and pushes it station by station (cards tagged AI)', '③ Answer "Decisions waiting on you" and grab the tool from the Shelf when shipped'],
         bannerClose: 'Got it ✕', bannerCloseTitle: 'Dismiss this hint',
         hello1: 'This pipeline is how the assistant builds things. You only handle three things: ', hello2: 'request → watch → feedback', hello3: '. Spec-writing, coding and testing are the assistant\'s job.',
         askTitle: 'What should get built? One sentence starts it', askPlaceholder: 'e.g. fill my weekly report template every day',
@@ -236,7 +239,10 @@ window.__ModuleLoader__.load({
         unvSection: 'Unverified', unvEmpty: 'Nothing unverified', unvPlaceholder: 'A point not yet verified', unvAdd: 'Add', delUnv: 'Remove',
         waiveLabel: 'Push anyway? Write a reason to waive once', waiveBtn: 'Waive & push', waiveNeedReason: 'A reason is required to waive',
         tplGroup: 'Distilled checks', extractBtn: 'Distill failures into template', extractDone: 'Distilled {n} into the "{type}" template', extractEmpty: 'No new failed tests to distill',
-        asksSection: 'AI questions', askDefault: 'Default: ', askUntil: 'Deadline: ', askBy: ' (auto-adopt after)', askAdopt: 'Adopt default', askDismiss: 'Dismiss', adoptedNote: 'Q: {q} → A: {a} (default adopted)',
+        asksSection: 'Decisions waiting on you', askDefault: 'My lean: ', askLean: 'My lean: ', askDismiss: 'Dismiss',
+        pendingTitle: 'Decisions waiting on you', pendingHint: "The assistant won't guess defaults — it pushes on what it can and batches these here. Pick an option or write your own, then reply once.", pendingNone: 'Nothing needs your call right now — the assistant is moving ahead.',
+        pendingCount: ' decision(s) waiting', pendingYour: 'Your answer…', pendingReply: 'Generate decision reply', pendingEmpty: 'No answers yet', pendingHeader: '【{name} · Decisions】\n', pendingAbout: 'About "{goal}"', pendingAnswered: 'Answered', pendingTip: 'Click "Generate decision reply", copy it, and send it to the assistant',
+        bannerLede: 'You request, watch, and decide; cards, pushing, testing and fixing are the assistant\'s job.',
         notePlaceholder: 'Add a progress note…', noteAdd: 'Add', noteEmpty: 'Write something first', delNote: 'Remove note', noNotes: 'No notes yet',
         searchPh: 'Search cards — title, type, or path',
         stallSuffix: 'd stalled',
@@ -600,6 +606,7 @@ window.__ModuleLoader__.load({
       const [ansBox, setAnsBox] = useState(false);
       const [ansOut, setAnsOut] = useState('');
       const nq = (it.questions || []).length;
+      const npend = (it.asks || []).filter(a => a && !a.answer).length;
       const pct = checkPct(it, cfg);
       const st = stOf(it);
       function genAns() {
@@ -625,7 +632,9 @@ window.__ModuleLoader__.load({
             st && st.key === lastKey && it.type ? h('span', { className: 'pp-tag' }, it.type) : null,
             it.demo ? h('span', { className: 'pp-demo-tag' }, t.demoTag) : null,
             h(Bar, { pct }),
-            nq ? h('span', { className: 'pp-ask-tag' }, nq + t.questionsWaiting) : null),
+            nq ? h('span', { className: 'pp-ask-tag' }, nq + t.questionsWaiting) : null,
+            npend ? h('span', { className: 'pp-ask-tag' }, npend + t.pendingCount) : null),
+          it.doing ? h('div', { className: 'pp-doing' }, '▸ ' + it.doing) : null,
         ]),
         det ? h('div', { key: 'd' + it.id, className: 'pp-detail', onClick: e => e.stopPropagation() }, [
           h('h3', null, it.goal),
@@ -675,7 +684,7 @@ window.__ModuleLoader__.load({
       }, []);
     }
 
-    function UserView({ data, toast, t, cfg, name }) {
+    function UserView({ data, setData, toast, t, cfg, name }) {
       // 内层原生滚动保留（惯性手感），但高度不按整屏算：嵌在聊天页里时
       // 100vh 会让面板底部永远被裁掉（滚不动的假象）。挂载后按面板顶边的
       // 实际位置动态设 maxHeight，窗口缩放时重算。
@@ -694,6 +703,29 @@ window.__ModuleLoader__.load({
         if (!need.trim()) return toast(t.needEmpty);
         setNeedOut(t.needHeader.replace('{name}', name) + need.trim() + t.needTail);
         setNeedBox(true);
+      }
+      const pending = [];
+      for (const it of active) {
+        for (const a of (it.asks || [])) if (a && !a.answer) pending.push({ it, a });
+      }
+      const [replyOut, setReplyOut] = useState('');
+      const [replyBox, setReplyBox] = useState(false);
+      function setAskAnswer(it, a, val) {
+        const ans = String(val == null ? '' : val).slice(0, 500);
+        a.answer = ans;
+        a.answeredAt = ans ? new Date().toISOString() : '';
+        setData({ ...data, items: [...data.items] });
+      }
+      function genReply() {
+        const lines = [];
+        for (const it of data.items) {
+          for (const a of (it.asks || [])) {
+            if (a && a.answer) lines.push('· [' + it.goal + '] ' + a.text + '\n  → ' + a.answer);
+          }
+        }
+        if (!lines.length) return toast(t.pendingEmpty);
+        setReplyOut(t.pendingHeader.replace('{name}', name) + lines.join('\n'));
+        setReplyBox(true);
       }
       return h('div', { ref: wrapRef, className: 'pp-wrap pp-user' }, [
         h('div', { className: 'pp-card pp-hello' },
@@ -723,6 +755,27 @@ window.__ModuleLoader__.load({
             h('pre', null, needOut),
             h('button', { className: 'pp-btn primary', onClick: () => copyText(needOut, toast, t) }, t.copy)) : null,
         ]),
+        pending.length ? h('div', { key: 'pending', className: 'pp-card pp-ask' }, [
+          h('h2', null, t.pendingTitle),
+          h('div', { className: 'pp-tip' }, t.pendingHint),
+          ...pending.map(({ it, a }, pi) => {
+            const opt = (a.options || []).filter(Boolean);
+            return h('div', { key: (a.qid || String(pi)), className: 'pp-ask', style: { borderTop: '1px solid rgba(124,58,237,.18)', paddingTop: '8px' } }, [
+              h('div', { className: 'pp-ask-meta' }, t.pendingAbout.replace('{goal}', it.goal)),
+              h('div', { className: 'pp-ask-q' }, a.text),
+              opt.length ? h('div', { className: 'pp-row' }, opt.map((o, oi) =>
+                h('button', { key: oi, className: 'pp-btn' + (a.answer === o ? ' primary' : ''), onClick: () => setAskAnswer(it, a, o) }, o))) : null,
+              h('input', { type: 'text', style: { width: '100%', boxSizing: 'border-box' }, value: a.answer || '', placeholder: t.pendingYour, onChange: e => setAskAnswer(it, a, e.target.value) }),
+              (a.lean || a.def) ? h('div', { className: 'pp-ask-def' }, t.askLean + (a.lean || a.def)) : null,
+            ]);
+          }),
+          h('div', { className: 'pp-row' },
+            h('button', { className: 'pp-btn primary', onClick: genReply }, t.pendingReply),
+            h('span', { className: 'pp-tip' }, t.pendingTip)),
+          replyBox ? h('div', { className: 'pp-copy' },
+            h('pre', null, replyOut),
+            h('button', { className: 'pp-btn primary', onClick: () => copyText(replyOut, toast, t) }, t.copy)) : null,
+        ]) : null,
         h('div', { className: 'pp-h2' }, t.inProgress),
         active.length ? active.map(it => h(UCard, { key: it.id, it, toast, t, cfg, name, lastKey, stOf }))
           : h('div', { className: 'pp-empty' }, t.noneActive),
@@ -927,12 +980,12 @@ window.__ModuleLoader__.load({
         setData({ ...data, templates: { ...(data.templates || {}), [it.type]: tpl.slice(0, 20) }, items: [...data.items] });
         toast(t.extractDone.replace('{n}', n).replace('{type}', it.type));
       }
-      function adoptAsk(i) {
+      function setAskAnswer(i, v) {
         const a = (it.asks || [])[i];
         if (!a) return;
-        it.notes = it.notes || [];
-        it.notes.push({ at: new Date().toISOString(), text: t.adoptedNote.replace('{q}', a.text).replace('{a}', a.def || '—') });
-        it.asks.splice(i, 1);
+        const ans = String(v == null ? '' : v).slice(0, 500);
+        a.answer = ans;
+        a.answeredAt = ans ? new Date().toISOString() : '';
         setData({ ...data, items: [...data.items] });
       }
       function dismissAsk(i) { it.asks.splice(i, 1); setData({ ...data, items: [...data.items] }); }
@@ -1064,13 +1117,20 @@ window.__ModuleLoader__.load({
             ]),
             (it.asks || []).length ? h('div', { className: 'pp-sec', style: { background: 'rgba(124,58,237,.10)', borderRadius: '8px', padding: '10px 12px' } }, [
               h('h3', null, t.asksSection),
-              ...it.asks.map((a, ai2) => h('div', { key: ai2, className: 'pp-ask' },
-                h('div', { className: 'pp-ask-q' }, a.text),
-                a.def ? h('div', { className: 'pp-ask-def' }, t.askDefault + a.def) : null,
-                h('div', { className: 'pp-ask-meta' }, t.askUntil + String(a.until || '').slice(0, 10) + t.askBy),
-                h('div', { className: 'pp-row' },
-                  a.def ? h('button', { className: 'pp-btn primary', onClick: () => adoptAsk(ai2) }, t.askAdopt) : null,
-                  h('button', { className: 'pp-btn', onClick: () => dismissAsk(ai2) }, t.askDismiss)))),
+              ...it.asks.map((a, ai2) => {
+                const cur = a.answer || '';
+                const opt = (a.options || []).filter(Boolean);
+                return h('div', { key: ai2, className: 'pp-ask' }, [
+                  h('div', { className: 'pp-ask-q' }, a.text),
+                  opt.length ? h('div', { className: 'pp-row' }, opt.map((o, oi) =>
+                    h('button', { key: oi, className: 'pp-btn' + (cur === o ? ' primary' : ''), onClick: () => setAskAnswer(ai2, o) }, o))) : null,
+                  h('input', { type: 'text', style: { width: '100%', boxSizing: 'border-box' }, value: cur, placeholder: t.pendingYour, onChange: e => setAskAnswer(ai2, e.target.value) }),
+                  (a.lean || a.def) ? h('div', { className: 'pp-ask-def' }, t.askLean + (a.lean || a.def)) : null,
+                  cur ? h('div', { className: 'pp-ask-meta' }, t.pendingAnswered) : null,
+                  h('div', { className: 'pp-row' },
+                    h('button', { className: 'pp-btn', onClick: () => dismissAsk(ai2) }, t.askDismiss)),
+                ]);
+              }),
             ]) : null,
             h('div', { className: 'pp-sec' }, [
               h('h3', null, t.questionsSection),
@@ -1371,7 +1431,7 @@ window.__ModuleLoader__.load({
           }, title: t.bannerCloseTitle }, t.bannerClose),
         ]) : null,
         view === 'user'
-          ? h(UserView, { data, toast, t, cfg, name })
+          ? h(UserView, { data, setData, toast, t, cfg, name })
           : h(Board, { data, setData, openDetail: setDrawerId, toast, t, cfg }),
         drawerId ? h(Drawer, { data, setData, id: drawerId, onClose: () => setDrawerId(null), toast, t, cfg }) : null,
         modal === 'new' ? h(NewModal, { data, setData, onClose: () => setModal(null), toast, t, cfg }) : null,

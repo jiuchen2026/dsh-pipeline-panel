@@ -258,14 +258,36 @@ function applyOp(state, op) {
     return { ok: true };
   }
 
-  // 问人：附建议默认值与期限，到点没答 AI 按默认继续，卡不停滞
+  // 问人（旧名兼容）：不再带默认值和期限，等价于 ask
   if (kind === 'askUser') {
     const text = String(op.text || '').trim().slice(0, 300);
     if (!text) return { ok: false, error: 'askUser needs text' };
-    const hours = Math.min(Math.max(Number(op.hours) || 24, 1), 24 * 30);
+    const qid = op.qid ? String(op.qid).slice(0, 40) : 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     it.asks = it.asks || [];
-    it.asks.push({ at: new Date().toISOString(), text, def: String(op.def || '').trim().slice(0, 200), until: new Date(Date.now() + hours * 3600e3).toISOString() });
-    return { ok: true };
+    it.asks.push({ qid, at: new Date().toISOString(), text, options: [], lean: String(op.def || op.lean || '').trim().slice(0, 200), answer: '' });
+    return { ok: true, qid };
+  }
+
+  // 待拍板：不猜默认值——把选项和我的倾向挂出来，等人回答后继续
+  if (kind === 'ask') {
+    const text = String(op.text || '').trim().slice(0, 300);
+    if (!text) return { ok: false, error: 'ask needs text' };
+    const options = Array.isArray(op.options) ? op.options.map(x => String(x).trim().slice(0, 80)).filter(Boolean).slice(0, 6) : [];
+    const qid = op.qid ? String(op.qid).slice(0, 40) : 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    it.asks = it.asks || [];
+    it.asks.push({ qid, at: new Date().toISOString(), text, options, lean: String(op.lean || '').trim().slice(0, 200), answer: '' });
+    return { ok: true, qid };
+  }
+
+  // 回答：把人的拍板写回问题（面板点选或 ops 文件均可）
+  if (kind === 'answer') {
+    const qid = op.qid ? String(op.qid) : '';
+    if (!Array.isArray(it.asks)) it.asks = [];
+    const a = qid ? it.asks.find(x => x.qid === qid) : it.asks.find(x => !x.answer && x.text === String(op.text || '').trim());
+    if (!a) return { ok: false, error: 'ask not found: ' + (qid || op.text || '') };
+    a.answer = String(op.answer == null ? '' : op.answer).trim().slice(0, 500);
+    a.answeredAt = a.answer ? new Date().toISOString() : '';
+    return { ok: true, qid: a.qid || '' };
   }
 
   // 模板沉淀：把提炼出的检查项写进某类型的自检清单（与内置 CONFIG 合并生效）

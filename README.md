@@ -7,6 +7,8 @@ A [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) side
 
 一个 DSH 侧边栏插件：把「AI 帮我做东西」的过程装进一块看板。每件事是一张卡片，从左往右一站一站推，推到哪站就是走到哪步；每张卡自带验收清单，勾一条、进度条涨一格。
 
+**3.0 起主打工具流水线 / Tool pipeline first** — 用户只做三件事：一句话提需求、看进展、答拍板。建卡、推站、自测、修都是助手的事；助手拿不准的事不猜默认，先把别的推完，攒到「等你拍板」里一次问你——每题带选项和它的倾向，点一下或写一句，生成回复发回去就行。交付的工具在成品库登记路径、用法、示例。
+
 **The idea / 设计思路** — AI assistance doesn't fail at doing, it fails at *knowing where things stand* / AI 帮忙做事，败往往不在做，在「不知道做到哪了」。The board makes progress visible to both sides: you drag the card, and your assistant reads a JSON snapshot to answer "what's in flight?". / 看板让两边看见同一份进度：你拖卡片，AI 读快照，问「现在做到哪了」谁都能答。
 
 ## Features / 功能
@@ -29,7 +31,7 @@ A [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) side
 - **Recurring jobs / 例行单** — mark a card to respawn itself (daily/weekly/monthly) after shipping, with a cooldown so it won't duplicate. / 归档后自动按日/周/月开一张同款新单，带冷却时间防重复。
 - **Doing badge / 手头挂件** — the assistant pins one「currently doing」line on a card; you see what it's on right now without asking. / AI 在卡上挂一句「正在干什么」，不用开口问就知道它手头的活。
 - **Unverified list / 未验证假设** — assumptions the assistant isn't sure about stay listed on the card instead of in its head. / AI 拿不准的事列在卡上，不靠它脑子记。
-- **AI questions on the card / AI 提问紫条** — the assistant can raise a question with a default answer; you tap「adopt default」or reply, no chat round-trip needed. / AI 可以在卡上提问并给默认答案，你点「采纳默认」或直接回复，不用回对话里绕一圈。
+- **Pending decisions, batched / 等你拍板·一次回清** — when the assistant hits a choice it can't make, it keeps moving on what it can and parks the question on the card with options and its own lean (no guessed defaults, no auto-adopt). All open questions collect in one 「等你拍板」 block in the brief view so you answer once and generate a ready-to-paste reply. / AI 拿不准的事不猜默认也不停下，先做别的，把问题攒在「等你拍板」里，每题给选项和倾向，你一次答完、生成回复发回对话。
 
 ## Install / 安装
 
@@ -86,7 +88,7 @@ If you are an AI assistant whose user mentions this board (「流水线看板 / 
 - Read that file with your file tools to answer "what's in flight?" or "what has shipped?"; `byStation` gives per-station counts. / 用文件工具读它来回答「在做什么」「做完了什么」；`byStation` 是各站计数。
 - The user drives the board in the panel UI (new cards, dragging, ticking); ask them to move or edit cards there — the snapshot updates the moment they do. / 卡片的增删改拖由用户在面板里操作，快照随之更新。
 - A card stuck before the last station usually means unticked acceptance items — list the unticked ones from `acceptance` / `acceptanceDone` to help. / 卡卡在最后一站之前，多半是验收项没勾完——对照两个字段列出未勾项帮它。
-- If the board is paired with the `pipeline-board` skill, follow that skill's working rhythm: add a card when you take a job, push stations as you make progress, keep the doing line and unverified list current, and raise questions with `askUser` instead of going silent. / 装了 pipeline-board 技能的，按技能里的节奏干活：接活建卡、推进推站、doing 与未验证清单保持新鲜，要用户拍板就用 askUser，别闷头消失。
+- If the board is paired with the `pipeline-board` skill, follow that skill's working rhythm: add a card when you take a job, push stations as you make progress, keep the doing line and unverified list current, and park decisions with `ask` (options + your lean) while pushing everything that doesn't depend on them — batch the open questions for the user instead of going silent or guessing. / 装了 pipeline-board 技能的，按技能里的节奏干活：接活建卡、推进推站、doing 与未验证清单保持新鲜，要用户拍板就用 `ask` 挂上选项和倾向、先把别的推完再一起问，别闷头消失也别猜默认。
 
 ### AI write-back / AI 写板（file tools）
 
@@ -100,23 +102,30 @@ You can also drive the board directly — no user action needed. Write a JSON fi
   {"op":"tickAccept","id":"<card id>","index":0},
   {"op":"updateCard","id":"<card id>","goal":"…"},
   {"op":"testReport","id":"<card id>","text":"…","pass":true},
+  {"op":"ask","id":"<card id>","text":"…","options":["…","…"],"lean":"…"},
+  {"op":"answer","id":"<card id>","qid":"<qid>","answer":"…"},
   {"op":"delCard","id":"<card id>"}
 ]}
 ```
 
-Ops: `addCard` (returns `newId`; requires `goal`, station defaults to the first), `pushCard` (advance one station; the last station enforces the acceptance gate — unticked items reject the push), `tickAccept`, `setAccept`, `updateCard` (edits `goal`/`type`/`path`/`input`/`output`/`edge`), `note` (appends `{at, text}`), `testReport` (appends `{at, pass, text}` to the card's test log; `pass` defaults to true), `setProduct` (archived cards only; registers a one-line usage note), `spawnCard` (spawn a new card from an archived one, returns `newId`), `delCard`. Batch several ops in one file; they apply in order and a bad op fails alone (`results[].ok`). / 各 op 语义如上：`pushCard` 推进一站，最后一站有证据门——验收没勾完会被拒；`testReport` 往质检记录追加一条；`setProduct` 给归档卡登记成品用法；`spawnCard` 从成品派生新单。多条 op 一次批量下，按序应用，单条失败不影响其余。
+Ops: `addCard` (returns `newId`; requires `goal`, station defaults to the first), `pushCard` (advance one station; the last station enforces the acceptance gate — unticked items reject the push), `tickAccept`, `setAccept`, `updateCard` (edits `goal`/`type`/`path`/`input`/`output`/`edge`), `note` (appends `{at, text}`), `testReport` (appends `{at, pass, text}` to the card's test log; `pass` defaults to true), `setProduct` (archived cards only; registers a one-line usage note), `spawnCard` (spawn a new card from an archived one, returns `newId`), `ask` (parks a pending decision with `options` and `lean`, returns `qid`), `answer` (writes the user's decision back), `delCard`. Batch several ops in one file; they apply in order and a bad op fails alone (`results[].ok`). / 各 op 语义如上：`pushCard` 推进一站，最后一站有证据门——验收没勾完会被拒；`testReport` 往质检记录追加一条；`setProduct` 给归档卡登记成品用法；`spawnCard` 从成品派生新单。多条 op 一次批量下，按序应用，单条失败不影响其余。
 
 Collaboration ops / 协作类 op：
 
 - `setDoing` (`id`, `text` ≤120) — pin a "currently doing" line on the card; empty string clears it. Update it as the work moves, clear when done. / 在卡上挂「正在干什么」，推进中随手更新，做完清空。
 - `setDeps` (`id`, `deps` = array of card ids) — declare upstream dependencies; the host rejects pushing until they ship. Don't weave dependency webs — declare only what truly blocks. / 声明前置依赖，前置没归档推不动；只声明真正卡脖子的，别织网。
 - `setUnverified` (`id`, `unverified` = string array) — list assumptions you are not sure about, instead of keeping them in your head. / 把拿不准的假设写在卡上，别靠脑子记。
-- `askUser` (`id`, `text`, optional `def` default answer and `until` ISO deadline) — raise a question on the card with a good default; the user can adopt the default with one tap. Don't use it for things a search would answer. / 需要用户拍板的事弹到卡上，默认答案给好；搜一下就知道的别问。
+- `ask` (`id`, `text`, optional `options[]` up to 6 and `lean`) — park a decision on the card with the options and your own lean; never guess a default and never stall on it — keep pushing what doesn't depend on the answer and batch the open questions for the user at the end. Returns a `qid`. `answer` (`id`, `qid` or `text`, `answer`) writes the user's decision back. The old `askUser` name still works as an alias of `ask` (its `def` maps to `lean`; no deadline, no auto-adopt). / 拿不准的事不猜默认不干等：用 `ask` 把问题、选项、你的倾向挂到卡上，先把别的推完，收口一起问；用户答完（面板点选或 `answer`）接着干。旧名 `askUser` 仍可用（`def` 当 `lean`，没有期限也不自动采纳）。
 - `setTemplate` (`id`, `type`, `checks`) — distill a proven acceptance list into the type's template so future cards of that type pre-fill it. / 把验证过的检查项沉淀成该类型的模板，之后同类型建卡自动带上。
 
 ## Publishing notes / 发布说明
 
 This plugin is listed on the community index [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) and installable from npm as [`dsh-pipeline-panel`](https://www.npmjs.com/package/dsh-pipeline-panel). / 本插件已收录于社区索引 awesome-dsh-plugin，npm 包名 `dsh-pipeline-panel`。
+
+## Compatibility / 兼容性
+
+- 3.0.0 — Tool-pipeline first: the brief view collects every pending decision into one「等你拍板」block (options + assistant's lean, answer in place, generate a decision reply). New `ask` / `answer` host ops; `askUser` is now an alias without defaults, deadlines or auto-adopt. / 3.0.0：主打工具流水线，简报页新增「等你拍板」集中问答与拍板回复生成；新增 `ask`/`answer` op，`askUser` 变为兼容别名（无默认值、期限与自动采纳）；看板不再自动按默认作答。
+- 2.0.9 — `engines.dsh` 放宽为 `>=0.3.0-rc.1 <0.5.0-0`，支持 DSH 0.4.0-rc.1（用到的宿主 API 在 0.4 中未变）。/ 2.0.9 widens `engines.dsh` to `>=0.3.0-rc.1 <0.5.0-0` so the panel loads on DSH 0.4.0-rc.1.
 
 ## License
 

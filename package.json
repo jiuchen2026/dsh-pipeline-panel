@@ -1,7 +1,7 @@
 {
     "name":  "dsh-pipeline-panel",
-    "version":  "2.0.9",
-    "description":  "五站流水线看板：需求、雏形、自测、修改、归档；站点与自检清单可配置；支持 AI 经文件工具直接写板。A five-station pipeline kanban panel for DeepSeek Harness with AI write-back.",
+    "version":  "3.0.0",
+    "description":  "工具流水线看板：一句话提需求，AI 建卡推站，待拍板问题集中一次问；需求、雏形、自测、修改、归档五站；支持 AI 经文件工具写板。A tool-pipeline kanban panel for DeepSeek Harness: the assistant drives the stations and the user answers batched pending decisions.",
     "keywords":  [
                      "dsh",
                      "dsh-plugin",
