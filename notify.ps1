@@ -1,11 +1,9 @@
-﻿# 桌面通知小窗：顶置在右下角，右上角有 × 可关闭，9 秒后也会自己关掉。
+﻿# 桌面通知小窗：顶置在右下角，右上角有 × 可关闭；不自动消失，点 × 或点一下框体才关。
 # 数据从环境变量 PP_NOTIFY 进来（UTF-8 的 base64 JSON）：{ t: title, b: body, s?: seconds }
 $ErrorActionPreference = 'Stop'
 try {
   Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
   $j = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:PP_NOTIFY)) | ConvertFrom-Json
-  $secs = 9
-  if ($j.s) { $secs = [double]$j.s }
   $w = New-Object System.Windows.Window
   $w.WindowStyle = [System.Windows.WindowStyle]::None
   $w.AllowsTransparency = $true
@@ -66,9 +64,5 @@ try {
       $w.Top = $area.Bottom - $w.ActualHeight - 20
     } catch {}
   })
-  $timer = New-Object System.Windows.Threading.DispatcherTimer
-  $timer.Interval = [TimeSpan]::FromSeconds($secs)
-  $timer.Add_Tick({ try { $timer.Stop(); $w.Close() } catch {} })
-  $timer.Start()
   [void]$w.ShowDialog()
 } catch {}
