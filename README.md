@@ -42,6 +42,8 @@ A [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) side
 - **Reopen shipped cards / 归档返工** — archived cards get a「返工」button that moves them back to the first station and clears acceptance ticks. / 归档卡上加「返工」，一键打回需求站并清空验收勾选。
 - **Desktop toast for decisions / 拍板桌面通知** — when the assistant files an `ask` via ops, the host pops a small Windows toast (PowerShell + WPF) so you notice even with the panel closed. / AI 通过 ops 挂出拍板问题时，宿主弹一个 Windows 桌面小窗提醒。
 - **Per-session ops files / 每会话独立 ops 文件** — besides the legacy single `pipeline-panel.ops.json`, assistants can write `pipeline-panel.ops.d/<session>.json`; each file is claimed atomically, applied in its own rev bump, and answered in `pipeline-panel.ops-result.d/<file>`. / 除了旧的 ops 单文件，还支持 `pipeline-panel.ops.d/<会话>.json` 每会话独立文件，独立回执，互不抢文件。
+- **Compact brief for agents / 给 AI 的紧凑简报** — every state write also refreshes `pipeline-panel.brief.json`: active cards carry only `id, goal(≤40), station, doing, owner, accept "done/total"` and unanswered `asks`; archived cards collapse to one line (`id, goal, use?`); no `logs`, notes or tests. Agents read the brief first and pull one card's details only when needed; `SKILL.md` was slimmed (7.2 KB → 3.9 KB) and the full op table moved to `docs/REFERENCE.md`. / 每次写状态同时刷新给 AI 的紧凑简报：未归档卡只留定位、进度和未答问题，归档卡一行，不带 logs/notes；开工先读简报、细节按 id 现查；SKILL.md 瘦身约一半，op 字段表挪到 docs/REFERENCE.md。
+
 
 ## Install / 安装
 
@@ -88,12 +90,13 @@ Station `key`s are stored in the data file, so renaming a station keeps existing
 
 ## Data & privacy / 数据与隐私
 
-Everything stays on this machine: the host keeps the canonical board state in `~/.dsh/storages/pipeline-panel.json`, and the panel syncs with it over the local DSH web server (SSE push plus a 3 s polling fallback). Nothing leaves the machine; export writes a local JSON file. The state file carries card goals, stations, checklist state, assistant notes and pending answers — no conversation content. The last 10 versions are kept under `~/.dsh/storages/pipeline-panel-backups/` before each write. / 全部数据留在本机：宿主把看板状态存进 `~/.dsh/storages/pipeline-panel.json`，面板经本机 DSH web 服务与它同步（SSE 推送 + 3 秒轮询兜底）；导出写本地 JSON；每次写前留最近 10 份备份。
+Everything stays on this machine: the host keeps the canonical board state in `~/.dsh/storages/pipeline-panel.json` and a compact `pipeline-panel.brief.json` for agents, and the panel syncs with it over the local DSH web server (SSE push plus a 3 s polling fallback). Nothing leaves the machine; export writes a local JSON file. The state file carries card goals, stations, checklist state, assistant notes and pending answers — no conversation content. The last 10 versions are kept under `~/.dsh/storages/pipeline-panel-backups/` before each write. / 全部数据留在本机：宿主把看板状态存进 `~/.dsh/storages/pipeline-panel.json`，面板经本机 DSH web 服务与它同步（SSE 推送 + 3 秒轮询兜底）；导出写本地 JSON；每次写前留最近 10 份备份。
 
 ## AI usage / 给 AI 的说明
 
 If you are an AI assistant whose user mentions this board (「流水线看板 / Pipeline Board」) / 如果你是 AI 助手，用户提到了这块看板：
 
+- **Read the compact brief first**: `~/.dsh/storages/pipeline-panel.brief.json` is rewritten on every change with `rev, savedAt, stations, active[] ({id, goal, station, doing?, owner?, accept?, asks?}), archived[] ({id, goal, use?})` — no logs, notes or tests. Open `pipeline-panel.json` (or filter one item by id) only when you need a card's details. Full op table: `docs/REFERENCE.md`. / **先读紧凑简报**：每次状态变化同写的 `pipeline-panel.brief.json` 只含未归档卡摘要、待拍板问题与归档卡一行，先读它；要看单张卡细节再读 state 或按 id 过滤输出；op 字段大全在 docs/REFERENCE.md。
 - The board's state is snapshotted to `~/.dsh/storages/pipeline-panel.json` after every change. Each item carries `goal`, `type`, `station` (a key from the station config), `acceptance` (list), `acceptanceDone` (indices already ticked), plus `done` (shipped) and `demo` (sample data) flags. / 每次改动后状态快照写入上述文件；每张卡含 `goal`、`type`、`station`（站点 key）、`acceptance`（验收项列表）、`acceptanceDone`（已勾下标）与 `done`（已归档）、`demo`（示例）标记。
 - Read that file with your file tools to answer "what's in flight?" or "what has shipped?"; `byStation` gives per-station counts. / 用文件工具读它来回答「在做什么」「做完了什么」；`byStation` 是各站计数。
 - The user drives the board in the panel UI (new cards, dragging, ticking); ask them to move or edit cards there — the snapshot updates the moment they do. / 卡片的增删改拖由用户在面板里操作，快照随之更新。
@@ -133,6 +136,7 @@ Collaboration ops / 协作类 op：
 This plugin is listed on the community index [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) and installable from npm as [`dsh-pipeline-panel`](https://www.npmjs.com/package/dsh-pipeline-panel). / 本插件已收录于社区索引 awesome-dsh-plugin，npm 包名 `dsh-pipeline-panel`。
 
 ## Compatibility / 兼容性
+- 3.5.0 — Compact agent brief (`pipeline-panel.brief.json`, written on every state change), slimmed `SKILL.md` with the full op table moved to `docs/REFERENCE.md`. / 3.5.0：新增给 AI 的紧凑简报 `pipeline-panel.brief.json`（每次写状态同写：未归档卡只留要点与未答问题、归档卡一行、不带 logs）；`SKILL.md` 瘦身约一半，字段表挪到 `docs/REFERENCE.md`。
 - 3.4.4 — Desktop toast now stays on screen until you close it: click the × at the top-right corner (or anywhere on the box); the auto-dismiss timer is gone. / 3.4.4：拍板桌面小窗不再自动消失，点右上角 × 或点一下框体才关闭。
 - 3.4.0 — One-click accept/reject on brief cards, owner session per card (replies grouped by owner), direct request send, progress summary on brief cards, reopen for shipped cards, Windows desktop toast on new `ask` ops, per-session `ops.d` files with per-file receipts, and the `reopen` op. / 3.4.0：简报卡一键验收（通过归档 / 有意见发回负责会话）、每卡记负责会话且拍板按负责会话分组发回、需求直发、简报卡进度摘要、归档卡返工、拍板桌面通知、每会话独立 ops 文件与独立回执、新增 `reopen` op。
 - 3.3.1 — Fix「发给助手」: fetch the scoped conversation service with `sc.get('conversation')` instead of reading it as a property（the property proxy needs an inject declaration and threw `cannot get property "conversation" without inject`, so the toast showed but nothing was sent）. / 3.3.1：修复「发给助手」——作用域会话的 conversation 服务改用 `sc.get('conversation')` 严取（属性代理要求注入声明，之前报 `cannot get property "conversation" without inject`，点了只弹提示发不出去）。

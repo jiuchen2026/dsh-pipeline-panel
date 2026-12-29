@@ -196,6 +196,13 @@ await sleep(2600);
 st3 = JSON.parse(readFileSync(stateFile, 'utf8'));
 let ca = st3.data.items.find(x => x.id === cardA.id);
 check('T19 推 4 站到归档', !!(ca && ca.station === '归档' && ca.done === true), ca && ca.station);
+
+// ---- 3.5.0: 给 agent 读的紧凑简报 brief ----
+const briefFile = join(home, '.dsh', 'storages', 'pipeline-panel.brief.json');
+let bj = existsSync(briefFile) ? JSON.parse(readFileSync(briefFile, 'utf8')) : null;
+const bArch = bj && bj.archived ? bj.archived.find(x => x.id === cardA.id) : null;
+check('T22 brief 随状态写入生成', !!(bj && typeof bj.rev === 'number' && Array.isArray(bj.active) && Array.isArray(bj.archived)), JSON.stringify(bj && Object.keys(bj)));
+check('T22a 归档卡在 brief 里压成一行', !!(bArch && bArch.goal && !bArch.asks && !bArch.notes && !bArch.tests && Object.keys(bArch).length <= 3), JSON.stringify(bArch));
 writeFileSync(opsFile, JSON.stringify({ ops: [{ op: 'reopen', id: cardA.id }] }), 'utf8');
 await sleep(2600);
 st3 = JSON.parse(readFileSync(stateFile, 'utf8'));
@@ -209,6 +216,10 @@ await sleep(2600);
 st3 = JSON.parse(readFileSync(stateFile, 'utf8'));
 ca = st3.data.items.find(x => x.id === cardA.id);
 check('T21 ask 在 ops.d 通道照常工作', !!(ca.asks && ca.asks.some(a => a.text === '通知冒烟测试？')));
+const bj2 = existsSync(briefFile) ? JSON.parse(readFileSync(briefFile, 'utf8')) : null;
+const bAct = bj2 ? bj2.active.find(x => x.id === cardA.id) : null;
+check('T22b 未归档卡在 brief 里带待拍板问题', !!(bAct && bAct.station === '需求' && Array.isArray(bAct.asks) && bAct.asks.some(a => a.text === '通知冒烟测试？' && a.options.length === 2)), JSON.stringify(bAct));
+check('T22c brief 不带 logs/notes/tests 且比 state 小', !!(bj2 && !('logs' in bj2) && bAct && !('notes' in bAct) && !('tests' in bAct) && JSON.stringify(bj2).length < JSON.stringify(st3).length), 'brief=' + (bj2 ? JSON.stringify(bj2).length : 0) + ' state=' + JSON.stringify(st3).length);
 try { rmSync(opsDir, { recursive: true, force: true }); rmSync(opsResultDir, { recursive: true, force: true }); } catch {}
 
 for (const h of disposeHandlers) h();

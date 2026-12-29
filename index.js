@@ -47,6 +47,9 @@ function opsResultDir() {
 function jobResultPath(name) {
   return join(opsResultDir(), name);
 }
+function briefPath() {
+  return join(storageDir(), 'pipeline-panel.brief.json');
+}
 
 const BACKUP_KEEP = 10;
 function backupDir() {
@@ -97,8 +100,50 @@ function writeState(state) {
   const tmp = join(dir, 'pipeline-panel.json.tmp');
   writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
   renameSync(tmp, statePath());
+  writeBrief(state);
   if (state && typeof state.rev === 'number') notifyState(state.rev);
   return statePath();
+}
+
+/** 给 agent 读的紧凑简报：未归档卡只留定位与进度，归档卡压成一行，不带 logs 与长文（省 token）。 */
+function buildBrief(state) {
+  const stations = Array.isArray(state.stations) && state.stations.length ? state.stations : DEFAULT_STATIONS;
+  const last = stations[stations.length - 1];
+  const items = Array.isArray(state.data && state.data.items) ? state.data.items : [];
+  const active = [];
+  const archived = [];
+  for (const it of items) {
+    if (!it || typeof it !== 'object') continue;
+    const isArch = it.done === true || it.station === last;
+    if (isArch) {
+      const p = { id: it.id || '', goal: clipText(it.goal, 40) };
+      if (it.product && it.product.use) p.use = clipText(it.product.use, 80);
+      archived.push(p);
+      continue;
+    }
+    const c = { id: it.id || '', goal: clipText(it.goal, 40), station: it.station || '' };
+    if (it.doing) c.doing = clipText(it.doing, 60);
+    if (it.owner) c.owner = it.owner;
+    const acc = Array.isArray(it.accept) ? it.accept : [];
+    if (acc.length) c.accept = acc.reduce((n, _, i) => n + (it.acceptDone && it.acceptDone[i] ? 1 : 0), 0) + '/' + acc.length;
+    const asks = (Array.isArray(it.asks) ? it.asks : []).filter(a => a && !a.answer).map(a => {
+      const q = { qid: a.qid || '', text: clipText(a.text, 80) };
+      if (Array.isArray(a.options) && a.options.length) q.options = a.options.map(o => clipText(o, 30));
+      return q;
+    });
+    if (asks.length) c.asks = asks;
+    active.push(c);
+  }
+  return { rev: state.rev, savedAt: state.savedAt || null, generatedAt: new Date().toISOString(), stations, active, archived };
+}
+function writeBrief(state) {
+  try {
+    const dir = storageDir();
+    mkdirSync(dir, { recursive: true });
+    const tmp = join(dir, 'pipeline-panel.brief.json.tmp');
+    writeFileSync(tmp, JSON.stringify(buildBrief(state)), 'utf8');
+    renameSync(tmp, briefPath());
+  } catch (e) {}
 }
 
 function nextStation(stations, cur) {
@@ -510,6 +555,7 @@ export function apply(ctx) {
   }
   const log = m => { if (ctx.logger) ctx.logger.info('[pipeline-panel] ' + m); };
   const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj)); };
+  try { const s0 = readState(); if (s0) writeBrief(s0); } catch (e) {}
 
   async function readBody(req, res, limit) {
     const chunks = [];
