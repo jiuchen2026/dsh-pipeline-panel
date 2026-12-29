@@ -172,8 +172,13 @@ window.__ModuleLoader__.load({
         boardMerged: '看板刚被改过，本地修改已合并', shelfCopyUse: '复制用法',
         bannerLede: '你提需求、看进展、答拍板；建卡、推进、自测、修都是助手的活。',
         notePlaceholder: '补一条进展备注…', noteAdd: '记', noteEmpty: '写点内容再记', delNote: '删掉备注', noNotes: '还没有备注',
-        searchPh: '搜单子——标题、类型、路径都行',
+        searchPh: '搜单子——目标、id、类型、路径、负责人都行',
         stallSuffix: ' 天没动',
+        stalled: '停滞中', stalledTitle: n => n + ' 分钟没动', capStalled: ' 张停滞中',
+        depBlocked: n => '等前置 ' + n + ' 张', depReady: '前置就绪', depChainLabel: '前置链路（含间接）',
+        timelineTitle: '最近动态 · 24 小时', timelineHint: '过去 24 小时里发生的推进（最新在前）', timelineEmpty: '过去 24 小时没有动静',
+        waitingFor: '等待前置：{cards}', depsBlocked: '前置还没归档：{cards}', waivedPush: '例外放行，推过去了', recurringNote: '例行单（{r}）：{g}',
+        logPush: (goal, st) => '推进「' + goal + '」 → ' + st, logPass: goal => '验收归档「' + goal + '」', logReopen: goal => '返工「' + goal + '」', logAnswer: (goal, ans) => '拍板「' + goal + '」：' + ans,
         capActive: ' 张进行中', capStall: '停滞', capAccept: ' 项验收已勾', capShipped: ' 单已交付',
         dockTitle: '流水线',
         filesSection: '交付档案（产物与改动文件）', productLabel: '产物用法', productNone: '还没登记用法——成品库里补一句',
@@ -264,8 +269,13 @@ window.__ModuleLoader__.load({
         boardMerged: 'Board changed elsewhere — local edits merged', shelfCopyUse: 'Copy usage',
         bannerLede: 'You request, watch, and decide; cards, pushing, testing and fixing are the assistant\'s job.',
         notePlaceholder: 'Add a progress note…', noteAdd: 'Add', noteEmpty: 'Write something first', delNote: 'Remove note', noNotes: 'No notes yet',
-        searchPh: 'Search cards — title, type, or path',
+        searchPh: 'Search cards — goal, id, type, path, or owner',
         stallSuffix: 'd stalled',
+        stalled: 'Stalled', stalledTitle: n => n + ' min idle', capStalled: ' stalled',
+        depBlocked: n => 'Waiting on ' + n, depReady: 'Deps ready', depChainLabel: 'Dependency chain (incl. indirect)',
+        timelineTitle: 'Recent activity · 24h', timelineHint: 'What moved in the last 24 hours (newest first)', timelineEmpty: 'Nothing happened in the last 24 hours',
+        waitingFor: 'Waiting on: {cards}', depsBlocked: 'Blocked by: {cards}', waivedPush: 'Waived and pushed', recurringNote: 'Recurring ({r}): {g}',
+        logPush: (goal, st) => 'Pushed "' + goal + '" → ' + st, logPass: goal => 'Accepted & archived "' + goal + '"', logReopen: goal => 'Reopened "' + goal + '"', logAnswer: (goal, ans) => 'Decision "' + goal + '": ' + ans,
         capActive: ' active', capStall: 'stalled', capAccept: ' checks done', capShipped: ' shipped',
         dockTitle: 'Pipeline',
         filesSection: 'Delivery dossier (product & touched files)', productLabel: 'Product usage', productNone: 'No usage note yet — add one in the shelf',
@@ -448,6 +458,7 @@ window.__ModuleLoader__.load({
         data.items.push(c);
         toast(t.recurringSpawned);
       }
+      logLocal(data, 'pushCard', t.logPush(String(it.goal || '').slice(0, 24), target.name));
       setData({ ...data, items: [...data.items] });
       if (!viaDrop) toast(t.pushTitle + target.name + t.pushedSuffix);
     }
@@ -456,6 +467,28 @@ window.__ModuleLoader__.load({
       if (isNaN(d.getTime())) return '';
       const p = n => (n < 10 ? '0' : '') + n;
       return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    }
+    // 停滞检测：阈值与宿主 index.js 的 STALL_MIN 保持一致
+    const STALL_MIN = 30;
+    function stallMinutes(it) {
+      const raw = it && (it.lastMovedAt || it.since || it.date);
+      if (!raw) return 0;
+      const s = String(raw);
+      const tm = new Date(s.length === 10 ? s + 'T00:00:00' : s).getTime();
+      if (!tm) return 0;
+      return Math.max(0, Math.floor((Date.now() - tm) / 60000));
+    }
+    function fmtIdle(min) {
+      if (min < 60) return min + 'm';
+      const h = Math.floor(min / 60), m = min % 60;
+      return h + 'h' + (m ? m + 'm' : '');
+    }
+    /** 面板侧动作也记进全局动态（宿主 ops 写入的由宿主记，这里记人手拖卡/拍板）。 */
+    function logLocal(data, op, text) {
+      if (!data) return;
+      data.logs = Array.isArray(data.logs) ? data.logs : [];
+      data.logs.push({ at: new Date().toISOString(), op: op || '', text: String(text || '') });
+      if (data.logs.length > 200) data.logs = data.logs.slice(-200);
     }
     function copyText(t, toast, dict) {
       const done = () => toast(dict.copied);
@@ -468,6 +501,42 @@ window.__ModuleLoader__.load({
       ta.value = t; document.body.appendChild(ta); ta.select();
       try { document.execCommand('copy'); done(); } catch (e) { toast(dict.copyFailed); }
       ta.remove();
+    }
+    /** 递归收集某张卡的传递依赖（先去重，防环）。 */
+    function depChain(items, id, seen) {
+      const seenMap = seen || {};
+      if (seenMap[id]) return [];
+      seenMap[id] = true;
+      const c = (items || []).find(x => x.id === id);
+      const out = [];
+      if (!c) return out;
+      for (const did of (c.dependsOn || [])) {
+        const d = (items || []).find(x => x.id === did);
+        if (!d) continue;
+        out.push({ card: d, pending: !d.done });
+        out.push(...depChain(items, did, seenMap));
+      }
+      return out;
+    }
+    /** 全局最近动态时间线：只列最近 24 小时的推进（最新在前）。 */
+    function Timeline({ data, t }) {
+      const [open, setOpen] = useState(false);
+      const logsAll = Array.isArray(data && data.logs) ? data.logs : [];
+      const cutoff = Date.now() - 24 * 3600 * 1000;
+      const logs = logsAll.filter(e => e && e.at && new Date(e.at).getTime() >= cutoff);
+      return [
+        h('div', { key: 'tlgrp', className: 'pp-grp' + (open ? ' open' : ''), onClick: () => setOpen(!open), title: t.timelineHint },
+          h('span', { className: 'pp-chev' + (open ? ' open' : '') }, '▸'),
+          t.timelineTitle + ' · ' + logs.length),
+        h('div', { key: 'tlFold', className: 'pp-fold' + (open ? ' open' : '') },
+          h('div', { className: 'pp-fold-in' }, [
+            h('div', { key: 'tlhint', className: 'pp-tip', style: { marginBottom: '6px' } }, t.timelineHint),
+            logs.length ? logs.slice(-200).reverse().map((e, i) => h('div', { key: 'tl' + i, className: 'pp-log' }, [
+              h('span', { className: 'pp-log-at' }, fmtLogAt(e.at)),
+              h('span', null, e.text || ''),
+            ])) : h('div', { key: 'tlnone', className: 'pp-empty' }, t.timelineEmpty),
+          ])),
+      ];
     }
 
     /* ---------- 样式 ---------- */
@@ -524,6 +593,10 @@ window.__ModuleLoader__.load({
 .pp-col { flex: 1 0 172px; min-width: 172px; background: var(--dsw-alias-bg-layer-2, rgba(127,127,127,.06)); border: 1px solid var(--dsw-alias-border-l2, rgba(127,127,127,.2)); border-radius: 14px; padding: 10px; transition: border-color .15s; }
 .pp-stall { color: #d97706; font-size: 11px; font-weight: bold; white-space: nowrap; }
 .pp-stall.hot { color: #dc2626; }
+.pp-dep { font-size: 11px; font-weight: bold; white-space: nowrap; padding: 0 6px; border-radius: 999px; }
+.pp-dep.ready { color: #059669; background: rgba(16,185,129,.14); }
+.pp-dep.wait { color: #b45309; background: rgba(245,158,11,.16); }
+.pp-depchain { font-size: 11px; color: #6b7280; margin: -2px 0 6px 2px; line-height: 1.5; }
 .pp-doing { font-size: 12px; color: #2563eb; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pp-prog { font-size: 12px; color: var(--dsw-alias-label-secondary, #6b7280); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pp-recur-tag { color: #7c3aed; font-size: 11px; font-weight: bold; }
@@ -659,7 +732,7 @@ window.__ModuleLoader__.load({
     /* ---------- 简报视图 ---------- */
     // 顶层定义：组件引用必须稳定，否则面板重渲染（如弹 toast）会把卡片
     // 连同用户正在输入的答案一起卸载重建。
-    function UCard({ it, toast, t, cfg, name, lastKey, stOf, onPass, onReject, onReopen }) {
+    function UCard({ it, toast, t, cfg, name, lastKey, stOf, onPass, onReject, onReopen, waitCount }) {
       const cardRef = useRef(null);
       // 入场动画状态由 React 管：直接 add('pp-in') 会在 det 翻转重渲染时
       // 被 JSX className 整体重写冲掉，卡片闪回入场前（点开就「缩没」）。
@@ -711,7 +784,11 @@ window.__ModuleLoader__.load({
             it.demo ? h('span', { className: 'pp-demo-tag' }, t.demoTag) : null,
             h(Bar, { pct }),
             nq ? h('span', { className: 'pp-ask-tag' }, nq + t.questionsWaiting) : null,
-            npend ? h('span', { className: 'pp-ask-tag' }, npend + t.pendingCount) : null),
+            npend ? h('span', { className: 'pp-ask-tag' }, npend + t.pendingCount) : null,
+            (!isArch && stallMinutes(it) >= STALL_MIN) ? h('span', { className: 'pp-stall' + (stallMinutes(it) >= 120 ? ' hot' : ''), title: t.stalledTitle(stallMinutes(it)) }, t.stalled + ' ' + fmtIdle(stallMinutes(it))) : null,
+            (it.dependsOn && it.dependsOn.length)
+              ? h('span', { className: 'pp-dep' + (waitCount ? ' wait' : ' ready') }, waitCount ? t.depBlocked(waitCount) : t.depReady)
+              : null),
           it.doing ? h('div', { className: 'pp-doing' }, '▸ ' + it.doing) : null,
           (lp && !(it.doing && String(lp.text).indexOf(it.doing) >= 0)) ? h('div', { className: 'pp-prog' }, t.progressLabel + lp.text + (lp.at ? ' · ' + fmtLogAt(lp.at) : '')) : null,
           (!isArch && typeof onPass === 'function') ? h('div', { className: 'pp-row' }, [
@@ -792,12 +869,15 @@ window.__ModuleLoader__.load({
       // 实际位置动态设 maxHeight，窗口缩放时重算。
       const [need, setNeed] = useState('');
       const [needOuts, setNeedOuts] = useState([]);
+      const [q, setQ] = useState('');
+      const kw = q.trim().toLowerCase();
+      const matchKw = it => !kw || [it.goal, it.type, it.path, it.input, it.output, it.id, it.owner, it.doing].some(x => String(x || '').toLowerCase().indexOf(kw) >= 0);
       const lastKey = cfg.stations[cfg.stations.length - 1].key;
-      const active = data.items.filter(it => normSt(it.station, cfg) !== lastKey)
+      const waitCountOf = it => (it.dependsOn || []).filter(did => { const d = data.items.find(x => x.id === did); return d && !d.done; }).length;
+      const active = data.items.filter(it => normSt(it.station, cfg) !== lastKey).filter(matchKw)
         .sort((a, b) => cfg.stations.findIndex(s => s.key === normSt(a.station, cfg)) - cfg.stations.findIndex(s => s.key === normSt(b.station, cfg)));
-      const done = data.items.filter(it => normSt(it.station, cfg) === lastKey).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const done = data.items.filter(it => normSt(it.station, cfg) === lastKey).filter(matchKw).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       const [showDone, setShowDone] = useState(false);
-      const [showLogs, setShowLogs] = useState(false);
       const [showByOwner, setShowByOwner] = useState(false);
       const [sending, setSending] = useState(false);
       const [tgtId, setTgtId] = useState(() => { try { return localStorage.getItem('pipeline-panel-target') || ''; } catch (e) { return ''; } });
@@ -817,7 +897,7 @@ window.__ModuleLoader__.load({
         it.acceptDone = it.acceptDone || {};
         (it.accept || []).forEach((_, i) => { it.acceptDone[i] = true; });
         const target = cfg.stations[cfg.stations.length - 1];
-        if (normSt(it.station, cfg) === target.key) { it.done = true; setData({ ...data, items: [...data.items] }); toast(t.uzPass); return; }
+        if (normSt(it.station, cfg) === target.key) { it.done = true; logLocal(data, 'pushCard', t.logPass(String(it.goal || '').slice(0, 24))); setData({ ...data, items: [...data.items] }); toast(t.uzPass); return; }
         moveCard(data, setData, toast, t, cfg, it, target, false);
       }
       function rejectCard(it, msg) {
@@ -831,6 +911,7 @@ window.__ModuleLoader__.load({
         it.acceptDone = {}; delete it.waive; delete it.doing;
         it.notes = Array.isArray(it.notes) ? it.notes : [];
         it.notes.push({ at: now, text: '用户返工，打回' + first.name });
+        logLocal(data, 'reopen', t.logReopen(String(it.goal || '').slice(0, 24)));
         setData({ ...data, items: [...data.items] });
         toast(t.reworked);
       }
@@ -852,8 +933,10 @@ window.__ModuleLoader__.load({
       const [replyBox, setReplyBox] = useState(false);
       function setAskAnswer(it, a, val) {
         const ans = String(val == null ? '' : val).slice(0, 500);
+        const wasEmpty = !a.answer;
         a.answer = ans;
         a.answeredAt = ans ? new Date().toISOString() : '';
+        if (wasEmpty && ans) logLocal(data, 'answer', t.logAnswer(String(it.goal || '').slice(0, 24), ans.slice(0, 30)));
         setData({ ...data, items: [...data.items] });
       }
       function ownerCards() {
@@ -898,16 +981,22 @@ window.__ModuleLoader__.load({
       return h('div', { ref: wrapRef, className: 'pp-wrap pp-user' }, [
         h('div', { className: 'pp-card pp-hello' },
           t.hello1, h('b', null, t.hello2), t.hello3),
+        h('div', { key: 'uq', className: 'pp-search' }, [
+          h('input', { className: 'pp-input', value: q, onChange: e => setQ(e.target.value), placeholder: t.searchPh }),
+          q ? h('button', { key: 'uq-x', className: 'pp-x', onClick: () => setQ(''), title: '×' }, '×') : null,
+        ]),
         h('div', { className: 'pp-capbar' }, (() => {
           const pill = (cls, label, v) => h('span', { className: 'pp-cap' + (cls ? ' ' + cls : '') }, h('b', null, v), label);
-          let maxStall = 0, accAll = 0, accDone = 0;
+          let maxStall = 0, accAll = 0, accDone = 0, stalledN = 0;
           for (const it of active) {
-            const s = Math.floor((Date.now() - new Date(it.since || it.date || Date.now())) / 864e5);
+            if (stallMinutes(it) >= STALL_MIN) stalledN++;
+            const s = Math.floor(stallMinutes(it) / 1440);
             if (s > maxStall) maxStall = s;
             (it.accept || []).forEach((a, i) => { accAll++; if (it.acceptDone && it.acceptDone[i]) accDone++; });
           }
           return [
             pill('', t.capActive, active.length),
+            stalledN ? pill('warn', t.capStalled, stalledN) : null,
             maxStall >= 3 ? pill(maxStall >= 7 ? 'warn hot' : 'warn', t.capStall, maxStall + t.stallSuffix) : null,
             accAll ? pill('', t.capAccept, accDone + '/' + accAll) : null,
             pill('', t.capShipped, done.length),
@@ -969,7 +1058,7 @@ window.__ModuleLoader__.load({
               typeof sendToSession === 'function' ? h('button', { className: 'pp-btn primary', disabled: sending, onClick: sendReply }, sending ? t.sending : t.sendToAssistant) : null)) : null,
         ]) : null,
         h('div', { className: 'pp-h2' }, t.inProgress),
-        active.length ? active.map(it => h(UCard, { key: it.id, it, toast, t, cfg, name, lastKey, stOf, onPass: passCard, onReject: rejectCard, onReopen: reopenCard }))
+        active.length ? active.map(it => h(UCard, { key: it.id, it, toast, t, cfg, name, lastKey, stOf, onPass: passCard, onReject: rejectCard, onReopen: reopenCard, waitCount: waitCountOf(it) }))
           : h('div', { className: 'pp-empty' }, t.noneActive),
         active.length ? (() => {
           const groups = [];
@@ -993,25 +1082,9 @@ window.__ModuleLoader__.load({
             h('span', { className: 'pp-chev' + (showDone ? ' open' : '') }, '▸'),
             t.shipped + done.length + t.shippedSuffix),
           h('div', { key: 'doneFold', className: 'pp-fold' + (showDone ? ' open' : '') },
-            h('div', { className: 'pp-fold-in' }, done.map(it => h(UCard, { key: it.id, it, toast, t, cfg, name, lastKey, stOf, onPass: passCard, onReject: rejectCard, onReopen: reopenCard })))),
+            h('div', { className: 'pp-fold-in' }, done.map(it => h(UCard, { key: it.id, it, toast, t, cfg, name, lastKey, stOf, onPass: passCard, onReject: rejectCard, onReopen: reopenCard, waitCount: waitCountOf(it) })))),
         ] : null,
-        (() => {
-          const logs = Array.isArray(data.logs) ? data.logs : [];
-          if (!logs.length) return null;
-          return [
-            h('div', { key: 'logsgrp', className: 'pp-grp' + (showLogs ? ' open' : ''), onClick: () => setShowLogs(!showLogs) },
-              h('span', { className: 'pp-chev' + (showLogs ? ' open' : '') }, '▸'),
-              t.logTitle + logs.length + t.logSuffix),
-            h('div', { key: 'logsFold', className: 'pp-fold' + (showLogs ? ' open' : '') },
-              h('div', { className: 'pp-fold-in' }, [
-                h('div', { key: 'lghint', className: 'pp-tip', style: { marginBottom: '6px' } }, t.logHint),
-                ...logs.slice(-30).reverse().map((e, i) => h('div', { key: 'lg' + i, className: 'pp-log' }, [
-                  h('span', { className: 'pp-log-at' }, fmtLogAt(e.at)),
-                  h('span', null, e.text || ''),
-                ])),
-              ])),
-          ];
-        })(),
+        h(Timeline, { key: 'tl', data, t }),
       ]);
     }
 
@@ -1019,10 +1092,12 @@ window.__ModuleLoader__.load({
     // KCard / Col 提到 Board 外：组件类型每次渲染重建会让 React 卸载重挂整棵子树，拖拽状态也会丢
     function KCard({ it, openDetail, t, cfg, data }) {
       const pct = checkPct(it, cfg);
-      const stall = it.done ? 0 : Math.floor((Date.now() - new Date(it.since || it.date || Date.now())) / 864e5);
+      const isArchived = it.done === true || normSt(it.station, cfg) === cfg.stations[cfg.stations.length - 1].key;
+      const stall = isArchived ? 0 : stallMinutes(it);
+      const deps = Array.isArray(it.dependsOn) ? it.dependsOn : [];
       const accAll = (it.accept || []).length;
       const accDone = accAll ? (it.accept || []).filter((_, i) => it.acceptDone && it.acceptDone[i]).length : 0;
-      const waiting = (it.dependsOn || []).map(did => (data ? data.items.find(x => x.id === did) : null)).filter(d => d && !d.done);
+      const waiting = deps.map(did => (data ? data.items.find(x => x.id === did) : null)).filter(d => d && !d.done);
       return h('div', {
         className: 'pp-kcard', draggable: true,
         onDragStart: e => e.dataTransfer.setData('text/plain', it.id),
@@ -1037,14 +1112,15 @@ window.__ModuleLoader__.load({
           it.date || '',
           accAll ? h('span', { className: 'pp-verify', title: t.verifyTitle }, accDone + '/' + accAll) : null,
           it.notes && it.notes.length ? h('span', { className: 'pp-note-dot', title: t.aiNotes }, it.notes.length) : null,
-          stall >= 3 ? h('span', { className: 'pp-stall' + (stall >= 7 ? ' hot' : '') }, stall + t.stallSuffix) : null),
+          deps.length ? h('span', { className: 'pp-dep' + (waiting.length ? ' wait' : ' ready') }, waiting.length ? t.depBlocked(waiting.length) : t.depReady) : null,
+          stall >= STALL_MIN ? h('span', { className: 'pp-stall' + (stall >= 120 ? ' hot' : ''), title: t.stalledTitle(stall) }, t.stalled + ' ' + fmtIdle(stall)) : null),
         waiting.length ? h('div', { className: 'pp-wait' }, t.waitingFor.replace('{cards}', waiting.map(d => d.goal).join('、'))) : null,
         h('div', { className: 'pp-bar', style: { display: 'block', marginBottom: 0 } }, h('i', { style: { width: pct + '%' } })),
       ]);
     }
     function Col({ st, data, setData, toast, t, cfg, openDetail, kw }) {
       const items = data.items.filter(i => normSt(i.station, cfg) === st.key
-        && (!kw || [i.goal, i.type, i.path, i.input, i.output].some(x => String(x || '').toLowerCase().indexOf(kw) >= 0)));
+        && (!kw || [i.goal, i.type, i.path, i.input, i.output, i.id, i.owner, i.doing].some(x => String(x || '').toLowerCase().indexOf(kw) >= 0)));
       const isArch = cfg.stations.indexOf(st) === cfg.stations.length - 1;
       const isFirst = cfg.stations.indexOf(st) === 0;
       const isWip = !isArch && !isFirst; // 中间站在制品上限：超限列头变红警示
@@ -1096,6 +1172,7 @@ window.__ModuleLoader__.load({
         ]),
         h('div', { className: 'pp-board' },
           cfg.stations.map(st => h(Col, { key: st.key, st, data, setData, toast, t, cfg, openDetail, kw }))),
+        h(Timeline, { key: 'tl', data, t }),
       ]);
     }
 
@@ -1222,8 +1299,10 @@ window.__ModuleLoader__.load({
         const a = (it.asks || [])[i];
         if (!a) return;
         const ans = String(v == null ? '' : v).slice(0, 500);
+        const wasEmpty = !a.answer;
         a.answer = ans;
         a.answeredAt = ans ? new Date().toISOString() : '';
+        if (wasEmpty && ans) logLocal(data, 'answer', t.logAnswer(String(it.goal || '').slice(0, 24), ans.slice(0, 30)));
         setData({ ...data, items: [...data.items] });
       }
       function dismissAsk(i) { it.asks.splice(i, 1); setData({ ...data, items: [...data.items] }); }
@@ -1329,8 +1408,12 @@ window.__ModuleLoader__.load({
               h('h3', null, t.depsSection),
               ...(it.dependsOn || []).length
                 ? it.dependsOn.map((did, di) => { const d = data.items.find(x => x.id === did);
-                    return h('div', { key: di, className: 'pp-qrow' }, h('span', null, (d ? d.goal : did) + (d && !d.done ? t.depsPending : '')),
-                      h('button', { className: 'pp-x', title: t.delDep, onClick: () => delDep(di) }, '✕')); })
+                    const chain = depChain(data.items, did);
+                    return h('div', { key: di },
+                      h('div', { className: 'pp-qrow' }, h('span', null, (d ? d.goal : did) + (d && !d.done ? t.depsPending : '')),
+                        h('button', { className: 'pp-x', title: t.delDep, onClick: () => delDep(di) }, '✕')),
+                      chain.length ? h('div', { className: 'pp-depchain' }, t.depChainLabel + '：' + chain.map(x => (x.card.goal || x.card.id) + (x.pending ? t.depsPending : '')).join(' → ')) : null);
+                  })
                 : [h('div', { key: 'e', className: 'pp-empty' }, t.depsEmpty)],
               h('div', { className: 'pp-row' },
                 (() => { const opts = data.items.filter(x => x.id !== it.id);

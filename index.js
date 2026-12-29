@@ -25,6 +25,8 @@ const OPS_MAX = 64 * 1024;
 const DEFAULT_STATIONS = ['需求', '雏形', '自测', '修改', '归档'];
 const NOTE_MAX = 500;
 const EDITABLE = ['goal', 'type', 'path', 'input', 'output', 'edge'];
+// 停滞阈值：在途卡超过这么久没有任何动作（推进/回改/记进展/拍板）就在面板和简报里标出来
+const STALL_MIN = 30;
 
 function storageDir() {
   return join(homedir(), '.dsh', 'storages');
@@ -124,6 +126,13 @@ function buildBrief(state) {
     const c = { id: it.id || '', goal: clipText(it.goal, 40), station: it.station || '' };
     if (it.doing) c.doing = clipText(it.doing, 60);
     if (it.owner) c.owner = it.owner;
+    // 停滞标注：lastMovedAt（旧卡回退 since/date）超过阈值就带上已停分钟数
+    const movedRaw = it.lastMovedAt || it.since || it.date || '';
+    const movedMs = movedRaw ? Date.parse(String(movedRaw).length === 10 ? String(movedRaw) + 'T00:00:00' : movedRaw) : 0;
+    if (movedMs > 0) {
+      const idleMin = Math.floor((Date.now() - movedMs) / 60000);
+      if (idleMin >= STALL_MIN) c.stalled = idleMin;
+    }
     // 依赖标注：前置没归档的卡标 blockedBy，无阻塞的标 ready——AI 读简报一眼知道哪些卡现在能动
     const waitingNow = (Array.isArray(it.dependsOn) ? it.dependsOn : [])
       .map(did => items.find(x => x.id === did))
@@ -179,6 +188,7 @@ function applyOp(state, op) {
       station: stations[0],
       date: new Date().toISOString().slice(0, 10),
       since: new Date().toISOString(),
+      lastMovedAt: new Date().toISOString(),
       input: op.input ? String(op.input).slice(0, 500) : '',
       output: op.output ? String(op.output).slice(0, 500) : '',
       edge: op.edge ? String(op.edge).slice(0, 500) : '',
@@ -238,6 +248,7 @@ function applyOp(state, op) {
         station: stations[0],
         date: new Date().toISOString().slice(0, 10),
         since: new Date().toISOString(),
+        lastMovedAt: new Date().toISOString(),
         input: it.input || '', output: it.output || '', edge: it.edge || '',
         accept: (it.accept || []).slice(),
         recurrence: it.recurrence,
@@ -529,11 +540,13 @@ function applyOpsFile(log) {
       if (r.ok) {
         applied++;
         // 记账负责会话：优先 op.session/op.owner，其次 ops.d 文件名（约定用会话 id 命名）
+        // 同时刷新 lastMovedAt：任何成功落卡的 op 都算动过，停滞计时清零
         const session = String((op && (op.session || op.owner)) || fileSession || '').trim().slice(0, 80);
-        if (session) {
-          const tid = r.id || (op && op.id);
-          const card = tid && state.data && Array.isArray(state.data.items) ? state.data.items.find(x => x.id === tid) : null;
-          if (card) card.owner = session;
+        const tid = r.id || (op && op.id);
+        const card = tid && state.data && Array.isArray(state.data.items) ? state.data.items.find(x => x.id === tid) : null;
+        if (card) {
+          card.lastMovedAt = new Date().toISOString();
+          if (session) card.owner = session;
         }
         const d = describeOp(op, r, preGoal);
         if (d) changes.push({ at: new Date().toISOString(), op: op.op, text: d });
@@ -605,13 +618,25 @@ export function apply(ctx) {
         return json(res, 409, { ok: false, conflict: true, rev: curRev, savedAt: cur && cur.savedAt, stations: cur && cur.stations, data: cur && cur.data });
       }
       if (!body.data || typeof body.data !== 'object' || !Array.isArray(body.data.items)) throw new Error('data.items must be an array');
+      const savedAt = new Date().toISOString();
       const next = {
         rev: curRev + 1,
-        savedAt: new Date().toISOString(),
+        savedAt,
         stations: Array.isArray(body.stations) ? body.stations : (cur && cur.stations) || null,
         templates: body.templates && typeof body.templates === 'object' ? body.templates : (cur && cur.templates) || null,
         data: body.data,
       };
+      // 面板直接改卡也算「动过」：忽略 lastMovedAt 比前后快照，有变化的卡刷新时间戳
+      try {
+        const prev = new Map(((cur && cur.data && Array.isArray(cur.data.items)) ? cur.data.items : []).map(i => [i.id, i]));
+        const strip = o => { const c = Object.assign({}, o); delete c.lastMovedAt; return JSON.stringify(c); };
+        for (const it of next.data.items) {
+          if (!it || typeof it !== 'object') continue;
+          const old = it.id ? prev.get(it.id) : null;
+          if (!old) { if (!it.lastMovedAt) it.lastMovedAt = savedAt; continue; }
+          if (strip(old) !== strip(it)) it.lastMovedAt = savedAt;
+        }
+      } catch (e) {}
       writeState(next);
       json(res, 200, { ok: true, rev: next.rev, path: statePath() });
     } catch (err) {
@@ -656,8 +681,11 @@ export function apply(ctx) {
   ctx.on('dispose', () => { for (const res of sseClients) { try { res.end(); } catch (e) {} } sseClients.clear(); });
 
   // AI 指令文件扫描：2s 一轮，dispose 时停
+  let lastBriefAt = 0;
   const timer = setInterval(() => {
     try { applyOpsFile(log); } catch (e) { log('ops scan failed: ' + (e && e.message)); }
+    // brief 里的停滞分钟数不依赖状态写入也会变：每 30s 重算一次，保证读到的 stalled 是新的
+    try { if (Date.now() - lastBriefAt > 30000) { const s = readState(); if (s) { writeBrief(s); lastBriefAt = Date.now(); } } } catch (e) {}
   }, 2000);
   if (typeof timer.unref === 'function') timer.unref();
   ctx.on('dispose', () => clearInterval(timer));

@@ -6,7 +6,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `pipeline-panel.brief.json` | **给 agent 读的紧凑简报**：`rev, savedAt, generatedAt, stations, active[], archived[]`。`active` 里每张卡：`id, goal(≤40), station, doing?, owner?, accept?("已勾/总数"), asks?`（只列未答的 `{qid, text(≤80), options?}`）；`archived` 每张卡只一行：`{id, goal, use?}`（`use` = product.use 截 80 字）。不含 logs、notes、tests、spec 长文。 |
+| `pipeline-panel.brief.json` | **给 agent 读的紧凑简报**：`rev, savedAt, generatedAt, stations, active[], archived[]`。`active` 里每张卡：`id, goal(≤40), station, doing?, owner?, stalled?, ready?, blockedBy?, accept?("已勾/总数"), asks?`（只列未答的 `{qid, text(≤80), options?}`）；`stalled` = 超过 30 分钟没推进的已停分钟数（`lastMovedAt` 算起，旧卡回退 `since`/`date`；面板改卡或 ops 成功落卡都会刷新）；`archived` 每张卡只一行：`{id, goal, use?}`（`use` = product.use 截 80 字）。不含 logs、notes、tests、spec 长文。 |
 | `pipeline-panel.json` | 看板权威状态：`{ rev, savedAt, stations, templates, data: { items[], logs[] } }`。卡片字段：`id, goal, type, path, input, output, edge, station, accept[], acceptDone{}, asks[], notes[], tests[], questions[], checks{}, stamps{}, since, date, doing, dependsOn[], recurrence, unverified[], basedOn, waives?, product{use,at}, owner, done, ai`。`data.logs` 最近改动（最多 200 条 `{at, op, text}`，问「最近改了什么」时取末尾几条答）。 |
 | `pipeline-panel.ops.d/<会话id>.json` | **优先**：每会话独立指令文件，`{ "rev": <刚读到的 rev>, "ops": [...] }`；文件名自动记为卡的负责会话 `owner`，也可在 op 里写 `session: "<会话id>"` 覆盖。宿主每 2 秒扫描并应用，应用后删文件。 |
 | `pipeline-panel.ops.json` | 旧版单文件通道（同样 `{ "rev", "ops" }`），没有会话 id 时用。 |

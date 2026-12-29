@@ -246,6 +246,31 @@ const bj4 = existsSync(briefFile) ? JSON.parse(readFileSync(briefFile, 'utf8')) 
 const bB2 = bj4 ? bj4.active.find(x => x.id === cardB.id) : null;
 check('T23c 前置归档后 B 转为 ready', !!(bB2 && bB2.ready === 1 && !('blockedBy' in bB2)), JSON.stringify(bB2));try { rmSync(opsDir, { recursive: true, force: true }); rmSync(opsResultDir, { recursive: true, force: true }); } catch {}
 
+// T24 停滞检测：lastMovedAt 超过阈值(STALL_MIN=30)的卡 brief 里带 stalled 分钟数；改一下就清零
+let stNow = JSON.parse(readFileSync(stateFile, 'utf8'));
+const oldAt = new Date(Date.now() - 45 * 60000).toISOString();
+stNow.data.items.push({ id: 'old-card', goal: '放了很久的卡片', station: '需求', since: oldAt, lastMovedAt: oldAt, accept: [], done: false });
+let pr = await call('POST', JSON.stringify({ baseRev: stNow.rev, data: stNow.data, stations: stNow.stations }));
+check('T24 写入一张 45 分钟没动的卡 → 200', pr.code === 200 && pr.json && pr.json.ok === true, JSON.stringify(pr.json));
+let bj5 = existsSync(briefFile) ? JSON.parse(readFileSync(briefFile, 'utf8')) : null;
+const bOld = bj5 ? bj5.active.find(x => x.id === 'old-card') : null;
+check('T24a brief 给停滞卡带 stalled 分钟数', !!(bOld && typeof bOld.stalled === 'number' && bOld.stalled >= 44), JSON.stringify(bOld));
+stNow = JSON.parse(readFileSync(stateFile, 'utf8'));
+const oc = stNow.data.items.find(x => x.id === 'old-card');
+oc.goal = '动过的卡片';
+pr = await call('POST', JSON.stringify({ baseRev: stNow.rev, data: stNow.data, stations: stNow.stations }));
+stNow = JSON.parse(readFileSync(stateFile, 'utf8'));
+const oc2 = stNow.data.items.find(x => x.id === 'old-card');
+check('T24b 面板改卡刷新 lastMovedAt', !!(oc2 && oc2.lastMovedAt && (Date.now() - new Date(oc2.lastMovedAt).getTime()) < 60000), oc2 && oc2.lastMovedAt);
+bj5 = existsSync(briefFile) ? JSON.parse(readFileSync(briefFile, 'utf8')) : null;
+const bOld2 = bj5 ? bj5.active.find(x => x.id === 'old-card') : null;
+check('T24c 动过的卡不再带 stalled', !!(bOld2 && !('stalled' in bOld2)), JSON.stringify(bOld2));
+writeFileSync(opsFile, JSON.stringify({ ops: [{ op: 'addCard', goal: '新卡带时间戳' }] }), 'utf8');
+await sleep(2600);
+stNow = JSON.parse(readFileSync(stateFile, 'utf8'));
+const fresh = stNow.data.items.find(x => x.goal === '新卡带时间戳');
+check('T24d ops addCard 卡带 lastMovedAt', !!(fresh && fresh.lastMovedAt && (Date.now() - new Date(fresh.lastMovedAt).getTime()) < 60000), fresh && fresh.lastMovedAt);
+
 for (const h of disposeHandlers) h();
 check('T15 dispose 清掉路由', routes.size === 0, 'size=' + routes.size);
 check('T16 没有 reqlog 探针文件', !existsSync(join(home, '.dsh', 'storages', 'pipeline-panel-req.log')));
