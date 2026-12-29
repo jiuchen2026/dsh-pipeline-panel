@@ -18,7 +18,7 @@
 
 | op | 字段 | 说明 |
 |---|---|---|
-| addCard | `goal`(必填), `type`, `path`, `input`, `output`, `edge`, `accept[]`, `basedOn`, `doing`, `dependsOn[]`, `recurrence`(daily/weekly/monthly), `unverified[]` | 建卡落到第一站；`accept` 验收清单（字符串数组，**必写**，2–4 条可勾）；`basedOn` 填某张成品卡的 id；回执 `newId` |
+| addCard | `goal`(必填), `type`, `path`, `input`, `output`, `edge`, `accept[]`, `basedOn`, `doing`, `dependsOn[]`, `recurrence`(daily/weekly/monthly), `unverified[]` | 建卡落到第一站；`accept` 验收清单（字符串数组，**必写**，2–4 条可勾；只是可勾的完成标准，宿主不校验句式，写法自由——写能验证的结果即可，示例不是格式要求）；`basedOn` 填某张成品卡的 id；回执 `newId` |
 | pushCard | `id`, `to`(省略=下一站) | 推站；推到最后一站有证据门（验收没全勾会被拒，回执 `evidence gate: unticked acceptance items`）；依赖门（`dependsOn` 里未归档的卡）拦住时报 `blocked by: ...` |
 | tickAccept | `id`, `index`, `done`(省略=true) | 勾/取消第 index 条验收（0 起） |
 | setAccept | `id`, `accept[]` | 重写验收清单（旧勾选作废） |

@@ -39,7 +39,7 @@ description: 工具流水线看板（dsh-pipeline-panel 插件）。凡是接活
 
 ## 工作节奏
 
-1. **接活**：读 brief → addCard（goal 一句话，accept 2–4 条可勾）→ 读回执拿新卡 id → setDoing 挂上当前在做的一句。
+1. **接活**：读 brief → addCard（goal 一句话，accept 写能逐条验证的完成标准——写法自由，示例不是格式要求：工具类可写「输入 X 应得到 Y」，文档/改动/体验类就写改完能查到什么）→ 读回执拿新卡 id → setDoing 挂上当前在做的一句。
 2. **推进**：每完成一段就 pushCard 到对应站 + note 记一句；自测过就 testReport；活变了更新 setDoing，做完清空。
 3. **交付**：验收全勾后 pushCard 推到归档；被证据门拦下就补勾，被依赖门拦下先等前置卡，别硬绕。归档后 setProduct 登记用法、setFiles 登记这单动过的文件（交付档案里能查）。开工前扫一眼 brief.archived 有没有可复用的成品；brief 里 `ready:1` 的卡现在就能动，带 `blockedBy` 的先等前置归档。
 4. **拿不准：先推进别的，问题攒起来一起问。** 不猜默认、不停下——不依赖这个决定的活先干；用 ask 把 text、options(2–4 个)、lean（倾向+一句理由）、progress（推进到哪了）挂到卡上；收口时在对话里一次性列给用户。用户答了（面板点选会写进 `asks[i].answer`，点「发给助手」默认发回负责会话），接着干。ops 挂出的 ask 会弹桌面小窗提醒。
