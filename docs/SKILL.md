@@ -30,7 +30,8 @@ description: 工具流水线看板（dsh-pipeline-panel 插件）。凡是接活
   {"op":"testReport","id":"<id>","text":"跑了什么、结果如何","pass":true},
   {"op":"ask","id":"<id>","text":"要决定什么","options":["A","B"],"lean":"倾向 A：理由","progress":"推进到哪了"},
   {"op":"answer","id":"<id>","qid":"<qid>","answer":"…"},
-  {"op":"setProduct","id":"<归档卡id>","use":"怎么用、代码在哪"}
+  {"op":"setProduct","id":"<归档卡id>","use":"怎么用、代码在哪"},
+  {"op":"setFiles","id":"<id>","files":["lib\\index.js","README.md"]}
 ]}
 ```
 
@@ -40,6 +41,6 @@ description: 工具流水线看板（dsh-pipeline-panel 插件）。凡是接活
 
 1. **接活**：读 brief → addCard（goal 一句话，accept 2–4 条可勾）→ 读回执拿新卡 id → setDoing 挂上当前在做的一句。
 2. **推进**：每完成一段就 pushCard 到对应站 + note 记一句；自测过就 testReport；活变了更新 setDoing，做完清空。
-3. **交付**：验收全勾后 pushCard 推到归档；被证据门拦下就补勾，被依赖门拦下先等前置卡，别硬绕。归档后 setProduct 登记用法。开工前扫一眼 brief.archived 有没有可复用的成品。
+3. **交付**：验收全勾后 pushCard 推到归档；被证据门拦下就补勾，被依赖门拦下先等前置卡，别硬绕。归档后 setProduct 登记用法、setFiles 登记这单动过的文件（交付档案里能查）。开工前扫一眼 brief.archived 有没有可复用的成品；brief 里 `ready:1` 的卡现在就能动，带 `blockedBy` 的先等前置归档。
 4. **拿不准：先推进别的，问题攒起来一起问。** 不猜默认、不停下——不依赖这个决定的活先干；用 ask 把 text、options(2–4 个)、lean（倾向+一句理由）、progress（推进到哪了）挂到卡上；收口时在对话里一次性列给用户。用户答了（面板点选会写进 `asks[i].answer`，点「发给助手」默认发回负责会话），接着干。ops 挂出的 ask 会弹桌面小窗提醒。
 5. **汇报**：用户问进展时读 brief 直接答，别猜。

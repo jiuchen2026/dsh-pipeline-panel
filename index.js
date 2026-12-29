@@ -124,6 +124,12 @@ function buildBrief(state) {
     const c = { id: it.id || '', goal: clipText(it.goal, 40), station: it.station || '' };
     if (it.doing) c.doing = clipText(it.doing, 60);
     if (it.owner) c.owner = it.owner;
+    // 依赖标注：前置没归档的卡标 blockedBy，无阻塞的标 ready——AI 读简报一眼知道哪些卡现在能动
+    const waitingNow = (Array.isArray(it.dependsOn) ? it.dependsOn : [])
+      .map(did => items.find(x => x.id === did))
+      .filter(d => d && !d.done);
+    if (waitingNow.length) c.blockedBy = clipText(waitingNow.map(d => d.id + '(' + d.goal + ')').join(', '), 100);
+    else c.ready = 1;
     const acc = Array.isArray(it.accept) ? it.accept : [];
     if (acc.length) c.accept = acc.reduce((n, _, i) => n + (it.acceptDone && it.acceptDone[i] ? 1 : 0), 0) + '/' + acc.length;
     const asks = (Array.isArray(it.asks) ? it.asks : []).filter(a => a && !a.answer).map(a => {
@@ -288,6 +294,18 @@ function applyOp(state, op) {
       return { ok: false, error: 'setProduct only on archived cards' };
     it.product = { use: String(op.use || '').trim().slice(0, 300), at: new Date().toISOString() };
     return { ok: true };
+  }
+
+  // 改动文件清单：这一单动了哪些文件，随卡留档（归档前后都可登记）
+  if (kind === 'setFiles') {
+    const arr = Array.isArray(op.files) ? op.files : [];
+    const rows = arr.map(x => ({
+      path: String((x && typeof x === 'object') ? x.path : x || '').trim().slice(0, 200),
+      note: String((x && x.note) || '').trim().slice(0, 120),
+    })).filter(r => r.path).slice(0, 20);
+    if (!rows.length) return { ok: false, error: 'setFiles needs files array with path' };
+    it.files = rows;
+    return { ok: true, count: rows.length };
   }
 
   // 派生新单：复制归档卡的输入/产物/边界长一张新卡回需求站

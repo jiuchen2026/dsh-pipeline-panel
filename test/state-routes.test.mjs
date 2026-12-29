@@ -220,7 +220,31 @@ const bj2 = existsSync(briefFile) ? JSON.parse(readFileSync(briefFile, 'utf8')) 
 const bAct = bj2 ? bj2.active.find(x => x.id === cardA.id) : null;
 check('T22b 未归档卡在 brief 里带待拍板问题', !!(bAct && bAct.station === '需求' && Array.isArray(bAct.asks) && bAct.asks.some(a => a.text === '通知冒烟测试？' && a.options.length === 2)), JSON.stringify(bAct));
 check('T22c brief 不带 logs/notes/tests 且比 state 小', !!(bj2 && !('logs' in bj2) && bAct && !('notes' in bAct) && !('tests' in bAct) && JSON.stringify(bj2).length < JSON.stringify(st3).length), 'brief=' + (bj2 ? JSON.stringify(bj2).length : 0) + ' state=' + JSON.stringify(st3).length);
-try { rmSync(opsDir, { recursive: true, force: true }); rmSync(opsResultDir, { recursive: true, force: true }); } catch {}
+
+// T23 改动文件清单 + brief 的 ready/blockedBy 标注
+writeFileSync(opsFile, JSON.stringify({ ops: [
+  { op: 'setFiles', id: cardA.id, files: [{ path: 'lib\\index.js', note: '主逻辑' }, { path: '' }, 'README.md'] },
+  { op: 'setDeps', id: cardB.id, dependsOn: [cardA.id] },
+] }), 'utf8');
+await sleep(2600);
+st3 = JSON.parse(readFileSync(stateFile, 'utf8'));
+ca = st3.data.items.find(x => x.id === cardA.id);
+const cb = st3.data.items.find(x => x.id === cardB.id);
+check('T23 setFiles 登记改动文件并裁剪空项', !!(ca && Array.isArray(ca.files) && ca.files.length === 2 && ca.files[0].path === 'lib\\index.js' && ca.files[0].note === '主逻辑' && ca.files[1].path === 'README.md' && !ca.files[1].note), JSON.stringify(ca && ca.files));
+const bj3 = existsSync(briefFile) ? JSON.parse(readFileSync(briefFile, 'utf8')) : null;
+const bA = bj3 ? bj3.active.find(x => x.id === cardA.id) : null;
+const bB = bj3 ? bj3.active.find(x => x.id === cardB.id) : null;
+check('T23a brief：无依赖卡带 ready 标', !!(bA && bA.ready === 1 && !('blockedBy' in bA)), JSON.stringify(bA));
+check('T23b brief：被依赖卡带 blockedBy', !!(bB && !bB.ready && typeof bB.blockedBy === 'string' && bB.blockedBy.includes(cardA.id)), JSON.stringify(bB));
+writeFileSync(opsFile, JSON.stringify({ ops: [
+  { op: 'tickAccept', id: cardA.id, index: 0 },
+  { op: 'pushCard', id: cardA.id, to: '归档' },
+] }), 'utf8');
+await sleep(2600);
+st3 = JSON.parse(readFileSync(stateFile, 'utf8'));
+const bj4 = existsSync(briefFile) ? JSON.parse(readFileSync(briefFile, 'utf8')) : null;
+const bB2 = bj4 ? bj4.active.find(x => x.id === cardB.id) : null;
+check('T23c 前置归档后 B 转为 ready', !!(bB2 && bB2.ready === 1 && !('blockedBy' in bB2)), JSON.stringify(bB2));try { rmSync(opsDir, { recursive: true, force: true }); rmSync(opsResultDir, { recursive: true, force: true }); } catch {}
 
 for (const h of disposeHandlers) h();
 check('T15 dispose 清掉路由', routes.size === 0, 'size=' + routes.size);

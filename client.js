@@ -176,6 +176,10 @@ window.__ModuleLoader__.load({
         stallSuffix: ' 天没动',
         capActive: ' 张进行中', capStall: '停滞', capAccept: ' 项验收已勾', capShipped: ' 单已交付',
         dockTitle: '流水线',
+        filesSection: '交付档案（产物与改动文件）', productLabel: '产物用法', productNone: '还没登记用法——成品库里补一句',
+        filesEmpty: '还没登记改动文件', filePh: '改动文件路径，如 lib\\index.js', fileNotePh: '一句话说明（可选）',
+        fileAdd: '＋ 登记文件', delFile: '删掉这条', newFile: '', testsBrief: '质检记录：',
+        bySession: '按会话看在途 · ', bySessionHint: '哪个会话手里压着几张卡，一眼看清', ownerNone: '未认领', bySessionEmpty: '没有在途的单子',
         // 示例单子（首次打开时的演示数据）
         seed: [
           { goal: '每天自动把周报模板填好，替代手敲复制粘贴', type: 'python脚本', path: 'scripts/weekly-report.py',
@@ -264,6 +268,10 @@ window.__ModuleLoader__.load({
         stallSuffix: 'd stalled',
         capActive: ' active', capStall: 'stalled', capAccept: ' checks done', capShipped: ' shipped',
         dockTitle: 'Pipeline',
+        filesSection: 'Delivery dossier (product & touched files)', productLabel: 'Product usage', productNone: 'No usage note yet — add one in the shelf',
+        filesEmpty: 'No touched files registered', filePh: 'Touched file path, e.g. lib\\index.js', fileNotePh: 'One-line note (optional)',
+        fileAdd: '＋ Add file', delFile: 'Remove this entry', newFile: '', testsBrief: 'Test records: ',
+        bySession: 'In-flight by session · ', bySessionHint: 'Which session is holding how many cards, at a glance', ownerNone: 'unclaimed', bySessionEmpty: 'No cards in flight',
         seed: [
           { goal: 'Fill the weekly report template automatically every day', type: 'Python script', path: 'scripts/weekly-report.py',
             input: 'Template path and this week\'s work log (txt or CLI args).', output: 'Filled report file with a date suffix, same directory.',
@@ -790,6 +798,7 @@ window.__ModuleLoader__.load({
       const done = data.items.filter(it => normSt(it.station, cfg) === lastKey).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       const [showDone, setShowDone] = useState(false);
       const [showLogs, setShowLogs] = useState(false);
+      const [showByOwner, setShowByOwner] = useState(false);
       const [sending, setSending] = useState(false);
       const [tgtId, setTgtId] = useState(() => { try { return localStorage.getItem('pipeline-panel-target') || ''; } catch (e) { return ''; } });
       const [tgtList, setTgtList] = useState(() => (typeof getTargets === 'function' ? getTargets() : []));
@@ -962,6 +971,23 @@ window.__ModuleLoader__.load({
         h('div', { className: 'pp-h2' }, t.inProgress),
         active.length ? active.map(it => h(UCard, { key: it.id, it, toast, t, cfg, name, lastKey, stOf, onPass: passCard, onReject: rejectCard, onReopen: reopenCard }))
           : h('div', { className: 'pp-empty' }, t.noneActive),
+        active.length ? (() => {
+          const groups = [];
+          for (const it of active) {
+            const key = it.owner || t.ownerNone;
+            const g = groups.find(x => x.key === key);
+            if (g) g.cards.push(it); else groups.push({ key, cards: [it] });
+          }
+          return [
+            h('div', { key: 'owgrp', className: 'pp-grp' + (showByOwner ? ' open' : ''), onClick: () => setShowByOwner(!showByOwner), title: t.bySessionHint },
+              h('span', { className: 'pp-chev' + (showByOwner ? ' open' : '') }, '▸'),
+              t.bySession + groups.length),
+            h('div', { key: 'owFold', className: 'pp-fold' + (showByOwner ? ' open' : '') },
+              h('div', { className: 'pp-fold-in' }, groups.map((g, gi) => h('div', { key: 'ow' + gi, className: 'pp-log' },
+                h('span', { className: 'pp-log-at' }, g.cards.length + ' ·'),
+                h('span', null, (g.key === t.ownerNone ? g.key : g.key.slice(0, 8) + '…') + '：' + g.cards.map(c => c.goal).join('、').slice(0, 160)))))),
+          ];
+        })() : null,
         done.length ? [
           h('div', { key: 'grp', className: 'pp-grp' + (showDone ? ' open' : ''), onClick: () => setShowDone(!showDone) },
             h('span', { className: 'pp-chev' + (showDone ? ' open' : '') }, '▸'),
@@ -1083,6 +1109,8 @@ window.__ModuleLoader__.load({
       const [waiveReason, setWaiveReason] = useState('');
       const [noteNew, setNoteNew] = useState('');
       const [doingNew, setDoingNew] = useState(null); // null=没动过，用 it.doing
+      const [fNew, setFNew] = useState('');
+      const [fNote, setFNote] = useState('');
       if (!it) return null;
       const si = cfg.stations.findIndex(s => s.key === normSt(it.station, cfg));
       // 卡片站点 key 不在当前配置里（配置改过站）时，给一条退路：推回第一站
@@ -1163,6 +1191,16 @@ window.__ModuleLoader__.load({
         setData({ ...data, items: [...data.items] });
       }
       function delUnv(i) { it.unverified.splice(i, 1); setData({ ...data, items: [...data.items] }); }
+      function addFile() {
+        const p = fNew.trim().slice(0, 200);
+        if (!p) return;
+        it.files = it.files || [];
+        if (it.files.some(x => x.path === p)) { setFNew(''); setFNote(''); return; }
+        it.files.push({ path: p, note: fNote.trim().slice(0, 120) });
+        setFNew(''); setFNote('');
+        setData({ ...data, items: [...data.items] });
+      }
+      function delFile(fi) { it.files.splice(fi, 1); setData({ ...data, items: [...data.items] }); }
       /** 例外放行：填理由 → 放行标记随本次推进一起消耗掉。 */
       function waivePush() {
         if (!waiveReason.trim()) return toast(t.waiveNeedReason);
@@ -1269,6 +1307,23 @@ window.__ModuleLoader__.load({
             (it.stamps && Object.keys(it.stamps).length) ? h('div', { className: 'pp-sec' }, [
               h('h3', null, t.journeySection),
               ...stampRows(),
+            ]) : null,
+            isFinal ? h('div', { className: 'pp-sec', style: { background: 'rgba(16,185,129,.08)', borderRadius: '8px', padding: '10px 12px' } }, [
+              h('h3', null, t.filesSection),
+              h('div', { className: 'pp-kv' },
+                h('b', null, t.productLabel),
+                h('span', null, (it.product && it.product.use) || t.productNone),
+                h('b', null, t.testsBrief),
+                h('span', null, ((it.tests || []).filter(ts => ts.pass).length) + '/' + ((it.tests || []).length) + ' ✓')),
+              ...(it.files || []).length
+                ? it.files.map((f, fi) => h('div', { key: fi, className: 'pp-qrow' },
+                    h('span', null, f.path + (f.note ? ' — ' + f.note : '')),
+                    h('button', { className: 'pp-x', title: t.delFile, onClick: () => delFile(fi) }, '✕')))
+                : [h('div', { key: 'e', className: 'pp-empty' }, t.filesEmpty)],
+              h('div', { className: 'pp-row' },
+                h('input', { type: 'text', style: { flex: 1 }, value: fNew, onChange: e => setFNew(e.target.value), placeholder: t.filePh }),
+                h('input', { type: 'text', style: { width: '160px' }, value: fNote, onChange: e => setFNote(e.target.value), placeholder: t.fileNotePh }),
+                h('button', { className: 'pp-btn', onClick: addFile }, t.fileAdd)),
             ]) : null,
             h('div', { className: 'pp-sec' }, [
               h('h3', null, t.depsSection),

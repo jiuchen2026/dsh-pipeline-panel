@@ -33,6 +33,7 @@
 | note | `id`, `text`(≤500) | 便签：进展、决定 |
 | setProduct | `id`, `use`(≤300 字) | 归档卡登记成品用法（怎么用、代码在哪、注意什么） |
 | testReport | `id`, `text`(≤300 字), `pass`(省略=true) | 往质检记录追加一条：跑了什么、结果如何；挂了写 `pass:false` |
+| setFiles | `id`, `files[]`（`{path≤200, note≤120}` 或纯字符串路径，≤20 条） | 登记这单动过的文件清单（归档前后都可写，重复路径自动去重，空项裁掉）；归档卡的交付档案面板会展示 |
 | spawnCard | `id`, `goal`(可省), `accept[]`(可省) | 从归档卡派生新单：复制 input/output/path/edge，落回第一站 |
 | reopen | `id` | 返工：归档卡打回第一站，验收勾选清空 |
 | delCard | `id` | 删卡（只删自己建的，用户手建的不动） |
@@ -59,6 +60,10 @@
 ```bash
 node -e "const j=JSON.parse(require('fs').readFileSync(require('os').homedir()+'/.dsh/storages/pipeline-panel.json','utf8'));const c=j.data.items.find(x=>x.id==='<id>');console.log(JSON.stringify({goal:c.goal,station:c.station,accept:c.accept,acceptDone:c.acceptDone,notes:c.notes,tests:c.tests,asks:c.asks,path:c.path,product:c.product}))"
 ```
+
+## 简报的 ready/blockedBy 标注
+
+brief 的 active 每张卡带依赖标注：`dependsOn` 里还有没归档的前置 → `blockedBy: "卡id(目标)…"`；全部前置已归档或没填依赖 → `ready: 1`。**开工先挑 ready 的卡**，别在 blockedBy 的卡上空转。
 
 ## 写 ops 的几条规矩
 
