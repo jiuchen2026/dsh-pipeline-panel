@@ -107,19 +107,19 @@ If you are an AI assistant whose user mentions this board (「流水线看板 / 
 
 ### AI write-back / AI 写板（file tools）
 
-You can also drive the board directly — no user action needed. Write a JSON file to `~/.dsh/storages/pipeline-panel.ops.json` with your file tools; the host scans it every ~2s, applies the ops (optimistic-lock on `rev`), deletes the file, and writes per-op results to `pipeline-panel.ops-result.json` (check `applied` and each `ok`). Alternatively write one file per session under `pipeline-panel.ops.d/<session>.json` (same JSON shape; each file is claimed, applied and answered in `pipeline-panel.ops-result.d/<file>`), and set `session` on an op to record the card's owner session. The host pushes the change to the panel over SSE (`/api/pipeline-panel/events`) the moment an op is applied, with a 3 s polling fallback. / 你也可以直接写板：用文件工具把 JSON 指令写到上述 ops 文件，宿主约 2 秒扫描应用（按 `rev` 乐观锁防并发）、随后删文件，并把逐条结果写进 `ops-result.json`（看 `applied` 与每条 `ok`）；宿主应用 ops 后通过 SSE（`/api/pipeline-panel/events`）立刻推给面板，3 秒轮询兜底。
+You can also drive the board directly — no user action needed. Write a JSON file to `~/.dsh/storages/pipeline-panel.ops.json` with your file tools; the host scans it every ~2s, applies the ops in order (no `rev` check — `rev` is optional; only panel POSTs use the `baseRev` optimistic lock), deletes the file, and writes compact per-op results to `pipeline-panel.ops-result.json` (check `applied` and each `ok`). Alternatively write one file per session under `pipeline-panel.ops.d/<session>.json` (same JSON shape; each file is claimed, applied and answered in `pipeline-panel.ops-result.d/<file>`), and set `session` on an op to record the card's owner session. **Batch refs**: in a later op of the same batch, `id` / `dependsOn` / `basedOn` may be `$0`, `$1`… (the card id created by op N of this batch, 0-based) or `$prev` (the most recently created card in this batch), so addCard → setDoing → pushCard → setFiles runs in one batch without waiting for a receipt. The host pushes the change to the panel over SSE (`/api/pipeline-panel/events`) the moment an op is applied, with a 3 s polling fallback. / 你也可以直接写板：用文件工具把 JSON 指令写到上述 ops 文件，宿主约 2 秒扫描按序应用（`rev` 可省、不校验，只有面板 POST 才用 `baseRev` 乐观锁）、随后删文件，并把紧凑的逐条结果写进 `ops-result.json`（看 `applied` 与每条 `ok`）。**批内引用**：同批后续 op 的 `id` / `dependsOn` / `basedOn` 可以写 `$0`、`$1`…（本批第 N 条 op 新建的卡 id，0 起）或 `$prev`（本批最近一张新建的卡），建卡→挂进度→推站→登记文件一批写完，不用等回执。宿主应用 ops 后通过 SSE（`/api/pipeline-panel/events`）立刻推给面板，3 秒轮询兜底。
 
 ```json
 {"ops":[
   {"op":"addCard","goal":"…","type":"…","path":"…","input":"…","output":"…","accept":["…","…"]},
-  {"op":"note","id":"<card id>","text":"…"},
-  {"op":"pushCard","id":"<card id>"},
-  {"op":"tickAccept","id":"<card id>","index":0},
-  {"op":"updateCard","id":"<card id>","goal":"…"},
-  {"op":"testReport","id":"<card id>","text":"…","pass":true},
-  {"op":"ask","id":"<card id>","text":"…","options":["…","…"],"lean":"…","progress":"…"},
-  {"op":"answer","id":"<card id>","qid":"<qid>","answer":"…"},
-  {"op":"delCard","id":"<card id>"}
+  {"op":"note","id":"$prev","text":"…"},
+  {"op":"pushCard","id":"$prev"},
+  {"op":"tickAccept","id":"$prev","index":0},
+  {"op":"updateCard","id":"$prev","goal":"…"},
+  {"op":"testReport","id":"$prev","text":"…","pass":true},
+  {"op":"ask","id":"$prev","text":"…","options":["…","…"],"lean":"…","progress":"…"},
+  {"op":"answer","id":"$prev","qid":"<qid>","answer":"…"},
+  {"op":"delCard","id":"$prev"}
 ]}
 ```
 
@@ -128,7 +128,7 @@ Ops: `addCard` (returns `newId`; requires `goal`, station defaults to the first)
 Collaboration ops / 协作类 op：
 
 - `setDoing` (`id`, `text` ≤120) — pin a "currently doing" line on the card; empty string clears it. Update it as the work moves, clear when done. / 在卡上挂「正在干什么」，推进中随手更新，做完清空。
-- `setDeps` (`id`, `deps` = array of card ids) — declare upstream dependencies; the host rejects pushing until they ship. Don't weave dependency webs — declare only what truly blocks. / 声明前置依赖，前置没归档推不动；只声明真正卡脖子的，别织网。
+- `setDeps` (`id`, `dependsOn` = array of card ids) — declare upstream dependencies; the host rejects pushing until they ship. Don't weave dependency webs — declare only what truly blocks. / 声明前置依赖，前置没归档推不动；只声明真正卡脖子的，别织网。
 - `setUnverified` (`id`, `unverified` = string array) — list assumptions you are not sure about, instead of keeping them in your head. / 把拿不准的假设写在卡上，别靠脑子记。
 - `ask` (`id`, `text`, optional `options[]` up to 6, `lean` and `progress`) — park a decision on the card with the options, your own lean and one line of current progress (shown next to the question); never guess a default and never stall on it — keep pushing what doesn't depend on the answer and batch the open questions for the user at the end. Returns a `qid`. `answer` (`id`, `qid` or `text`, `answer`) writes the user's decision back. The old `askUser` name still works as an alias of `ask` (its `def` maps to `lean`; no deadline, no auto-adopt). / 拿不准的事不猜默认不干等：用 `ask` 把问题、选项、你的倾向挂到卡上，先把别的推完，收口一起问；用户答完（面板点选或 `answer`）接着干。旧名 `askUser` 仍可用（`def` 当 `lean`，没有期限也不自动采纳）。
 - `setTemplate` (`id`, `type`, `checks`) — distill a proven acceptance list into the type's template so future cards of that type pre-fill it. / 把验证过的检查项沉淀成该类型的模板，之后同类型建卡自动带上。
@@ -138,6 +138,7 @@ Collaboration ops / 协作类 op：
 This plugin is listed on the community index [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) and installable from npm as [`dsh-pipeline-panel`](https://www.npmjs.com/package/dsh-pipeline-panel). / 本插件已收录于社区索引 awesome-dsh-plugin，npm 包名 `dsh-pipeline-panel`。
 
 ## Compatibility / 兼容性
+- 3.8.0 — Fewer round trips and tokens: in-batch card references (`$0`, `$1`… / `$prev`) in `ops` let addCard → setDoing → pushCard → setFiles land in one batch without waiting for receipts; op receipts are now compact single-line JSON; `SKILL.md` slimmed with the full op table left in `docs/REFERENCE.md`; README/docs corrected (ops files do not check `rev`; `setDeps` field is `dependsOn`). / 3.8.0：批内卡引用（`$0`、`$1`… / `$prev`）让建卡→挂进度→推站→登记文件一批落盘、不用等回执；回执改紧凑单行；`SKILL.md` 瘦身（完整字段表留在 `docs/REFERENCE.md`）；README 文档修正（ops 文件不校验 `rev`；`setDeps` 字段是 `dependsOn`）。
 - 3.5.0 — Compact agent brief (`pipeline-panel.brief.json`, written on every state change), slimmed `SKILL.md` with the full op table moved to `docs/REFERENCE.md`. / 3.5.0：新增给 AI 的紧凑简报 `pipeline-panel.brief.json`（每次写状态同写：未归档卡只留要点与未答问题、归档卡一行、不带 logs）；`SKILL.md` 瘦身约一半，字段表挪到 `docs/REFERENCE.md`。
 - 3.4.4 — Desktop toast now stays on screen until you close it: click the × at the top-right corner (or anywhere on the box); the auto-dismiss timer is gone. / 3.4.4：拍板桌面小窗不再自动消失，点右上角 × 或点一下框体才关闭。
 - 3.4.0 — One-click accept/reject on brief cards, owner session per card (replies grouped by owner), direct request send, progress summary on brief cards, reopen for shipped cards, Windows desktop toast on new `ask` ops, per-session `ops.d` files with per-file receipts, and the `reopen` op. / 3.4.0：简报卡一键验收（通过归档 / 有意见发回负责会话）、每卡记负责会话且拍板按负责会话分组发回、需求直发、简报卡进度摘要、归档卡返工、拍板桌面通知、每会话独立 ops 文件与独立回执、新增 `reopen` op。

@@ -271,6 +271,30 @@ stNow = JSON.parse(readFileSync(stateFile, 'utf8'));
 const fresh = stNow.data.items.find(x => x.goal === '新卡带时间戳');
 check('T24d ops addCard 卡带 lastMovedAt', !!(fresh && fresh.lastMovedAt && (Date.now() - new Date(fresh.lastMovedAt).getTime()) < 60000), fresh && fresh.lastMovedAt);
 
+
+// T25 批内引用（$0/$prev）+ 紧凑回执
+writeFileSync(opsFile, JSON.stringify({ ops: [
+  { op: 'addCard', goal: '批内引用测试卡', accept: ['条一', '条二'] },
+  { op: 'setDoing', id: '$0', text: '写批内引用' },
+  { op: 'tickAccept', id: '$prev', index: 0 },
+  { op: 'tickAccept', id: '$prev', index: 1 },
+  { op: 'pushCard', id: '$prev', to: '归档' },
+  { op: 'setFiles', id: '$prev', files: ['index.js'] },
+] }), 'utf8');
+await sleep(2600);
+let stRef = JSON.parse(readFileSync(stateFile, 'utf8'));
+const refCard = stRef.data.items.find(x => x.goal === '批内引用测试卡');
+const refLast = (stRef.stations || ['需求', '雏形', '自测', '修改', '归档']).slice(-1)[0];
+check('T25a $0/$prev 引用解析：一批建卡推站归档', !!(refCard && refCard.done === true && refCard.station === refLast), JSON.stringify(refCard && { station: refCard.station, done: refCard.done }));
+check('T25b $0 引用 setDoing 生效、验收全勾', !!(refCard && refCard.doing === '写批内引用' && refCard.acceptDone && refCard.acceptDone[0] && refCard.acceptDone[1]), JSON.stringify(refCard && { doing: refCard.doing, acceptDone: refCard.acceptDone }));
+check('T25c $prev 引用 setFiles 生效', !!(refCard && Array.isArray(refCard.files) && refCard.files[0] && refCard.files[0].path === 'index.js'), JSON.stringify(refCard && refCard.files));
+const refResRaw = readFileSync(join(home, '.dsh', 'storages', 'pipeline-panel.ops-result.json'), 'utf8');
+check('T25d 回执紧凑单行', refResRaw.length > 0 && refResRaw.indexOf('\n') < 0 && JSON.parse(refResRaw).applied === 6, refResRaw.slice(0, 120));
+writeFileSync(opsFile, JSON.stringify({ ops: [{ op: 'setDoing', id: '$7', text: '不该成功' }] }), 'utf8');
+await sleep(2600);
+const badRes = JSON.parse(readFileSync(join(home, '.dsh', 'storages', 'pipeline-panel.ops-result.json'), 'utf8'));
+check('T25e 无效引用原样报 card not found', !!(badRes && badRes.results && badRes.results[0] && badRes.results[0].ok === false && /card not found/.test(badRes.results[0].error || '')), JSON.stringify(badRes && badRes.results));
+
 for (const h of disposeHandlers) h();
 check('T15 dispose 清掉路由', routes.size === 0, 'size=' + routes.size);
 check('T16 没有 reqlog 探针文件', !existsSync(join(home, '.dsh', 'storages', 'pipeline-panel-req.log')));

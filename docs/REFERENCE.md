@@ -8,9 +8,9 @@
 |---|---|
 | `pipeline-panel.brief.json` | **给 agent 读的紧凑简报**：`rev, savedAt, generatedAt, stations, active[], archived[]`。`active` 里每张卡：`id, goal(≤40), station, doing?, owner?, stalled?, ready?, blockedBy?, accept?("已勾/总数"), asks?`（只列未答的 `{qid, text(≤80), options?}`）；`stalled` = 超过 30 分钟没推进的已停分钟数（`lastMovedAt` 算起，旧卡回退 `since`/`date`；面板改卡或 ops 成功落卡都会刷新）；`archived` 每张卡只一行：`{id, goal, use?}`（`use` = product.use 截 80 字）。不含 logs、notes、tests、spec 长文。 |
 | `pipeline-panel.json` | 看板权威状态：`{ rev, savedAt, stations, templates, data: { items[], logs[] } }`。卡片字段：`id, goal, type, path, input, output, edge, station, accept[], acceptDone{}, asks[], notes[], tests[], questions[], checks{}, stamps{}, since, date, doing, dependsOn[], recurrence, unverified[], basedOn, waives?, product{use,at}, owner, done, ai`。`data.logs` 最近改动（最多 200 条 `{at, op, text}`，问「最近改了什么」时取末尾几条答）。 |
-| `pipeline-panel.ops.d/<会话id>.json` | **优先**：每会话独立指令文件，`{ "rev": <刚读到的 rev>, "ops": [...] }`；文件名自动记为卡的负责会话 `owner`，也可在 op 里写 `session: "<会话id>"` 覆盖。宿主每 2 秒扫描并应用，应用后删文件。 |
-| `pipeline-panel.ops.json` | 旧版单文件通道（同样 `{ "rev", "ops" }`），没有会话 id 时用。 |
-| `pipeline-panel.ops-result.d/<同名文件>` | ops.d 的回执：`{ at, rev, applied, results: [{ ok, error?, id?, newId?, qid?, station? ... }] }`；旧通道回执在 `pipeline-panel.ops-result.json`。写完等 ≥5 秒再读；`unknown op` 表示宿主还是旧版 index.js，让用户重启一次 DSH。 |
+| `pipeline-panel.ops.d/<会话id>.json` | **优先**：每会话独立指令文件，`{ "ops": [...] }`（`rev` 可省，宿主不校验）；文件名自动记为卡的负责会话 `owner`，也可在 op 里写 `session: "<会话id>"` 覆盖。宿主每 2 秒扫描并应用，应用后删文件。**批内引用**：后续 op 的 `id` / `dependsOn` / `basedOn` 可写 `$0`、`$1`…（本批第 N 条 op 新建的卡 id，按 ops 序号 0 起）或 `$prev`（本批最近一张新建的卡）——建卡、挂进度、推站、登记文件能一批写完，不用等回执。 |
+| `pipeline-panel.ops.json` | 旧版单文件通道（同样 `{ "ops": [...] }`），没有会话 id 时用。 |
+| `pipeline-panel.ops-result.d/<同名文件>` | ops.d 的回执（紧凑 JSON 单行）：`{ at, rev, applied, results: [{ ok, error?, id?, newId?, qid?, station? ... }] }`；旧通道回执在 `pipeline-panel.ops-result.json`。写完隔 2–3 秒再读；`unknown op` 表示宿主还是旧版 index.js，让用户重启一次 DSH。 |
 
 站点名用宿主配置的站名（默认 `需求 → 雏形 → 自测 → 修改 → 归档`）或 key（`req/draft/test/fix/done`）；`to` 用 state / brief 里的站点写法。
 
@@ -42,18 +42,18 @@
 
 ```json
 {
-  "rev": 343,
   "ops": [
     { "op": "addCard", "goal": "每天把周报模板填好", "type": "工具", "accept": ["能读模板", "缺字段会提醒", "输出文件名带日期"] },
-    { "op": "setDoing", "id": "<id>", "text": "在写读取模板的部分" },
-    { "op": "pushCard", "id": "<id>", "to": "雏形" },
-    { "op": "note", "id": "<id>", "text": "解析完模板，放在 scripts/weekly.py" },
-    { "op": "testReport", "id": "<id>", "text": "用十月模板跑通，输出带日期", "pass": true },
-    { "op": "ask", "id": "<id>", "text": "输出放桌面还是工作区？", "options": ["桌面", "工作区"], "lean": "倾向工作区：好归档", "progress": "需求已理清，正在写雏形" },
-    { "op": "setProduct", "id": "<归档卡id>", "use": "python scripts/weekly.py <模板>；见 D:/.../scripts" }
+    { "op": "setDoing", "id": "$0", "text": "在写读取模板的部分" },
+    { "op": "pushCard", "id": "$prev", "to": "雏形" },
+    { "op": "note", "id": "$prev", "text": "解析完模板，放在 scripts/weekly.py" },
+    { "op": "testReport", "id": "$prev", "text": "用十月模板跑通，输出带日期", "pass": true },
+    { "op": "ask", "id": "$prev", "text": "输出放桌面还是工作区？", "options": ["桌面", "工作区"], "lean": "倾向工作区：好归档", "progress": "需求已理清，正在写雏形" }
   ]
 }
 ```
+
+上面的 `$0` 指第 0 条 op（addCard）新建的卡 id，`$prev` 指本批最近一张新建的卡；引用只在同批内有效，跨批请用真实卡 id（从回执的 `newId` 或 brief 里拿）。
 
 ## 读单张卡特写
 
@@ -67,7 +67,7 @@ brief 的 active 每张卡带依赖标注：`dependsOn` 里还有没归档的前
 
 ## 写 ops 的几条规矩
 
-- 一批做完一件事，别把不相干的塞一批；`rev` 用写文件**前**从 brief / state 读到的值。
+- 一批做完一件事，别把不相干的塞一批；同一件事尽量一批写完，批内引用省掉等回执的往返。`rev` 可省，宿主按 ops 顺序应用，不做冲突校验（面板 POST 才有 `baseRev` 乐观锁）。
 - 回执 `applied` 数对不上时逐条看 `results[i].ok/error`；被证据门或依赖门拦下就按提示补，别绕。
 - 多会话并发用 `ops.d/<你的会话id>.json`（DSH 的会话 id 在环境变量 `DSH_SESSION_ID`）。
-- 等回执的 5 秒里可以继续干别的活。
+- 回执是紧凑单行，逐条看 `results[i].ok/error` 即可。

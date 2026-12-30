@@ -509,6 +509,24 @@ function notifyDesktop(title, body) {
   } catch (e) {}
 }
 
+/** 批内引用：$prev = 本批最近一张新建的卡 id；$N = 本批第 N 条 op 新建/返回的卡 id（按 ops 序号 0 起）。 */
+function resolveRefValue(v, created, lastNew) {
+  if (typeof v !== 'string') return v;
+  if (v === '$prev') return lastNew || v;
+  const m = /^\$(\d+)$/.exec(v);
+  if (m) { const id = created[Number(m[1])]; return id || v; }
+  return v;
+}
+/** 只替换 id / dependsOn / basedOn 三处，其余字段原样。 */
+function resolveOpRefs(op, created, lastNew) {
+  if (!op || typeof op !== 'object') return op;
+  const out = Object.assign({}, op);
+  out.id = resolveRefValue(out.id, created, lastNew);
+  out.basedOn = resolveRefValue(out.basedOn, created, lastNew);
+  if (Array.isArray(out.dependsOn)) out.dependsOn = out.dependsOn.map(x => resolveRefValue(x, created, lastNew));
+  return out;
+}
+
 /** 扫描并应用 AI 指令：兼容旧的单文件 ops.json，也支持 ops.d/<会话>.json 每会话独立文件。 */
 function applyOpsFile(log) {
   const jobs = claimOpsJobs();
@@ -533,10 +551,15 @@ function applyOpsFile(log) {
     const asks = [];
     let applied = 0;
     const fileSession = job.name === 'pipeline-panel.ops.json' ? '' : job.name.replace(/\.json$/i, '');
-    for (const op of (ops.ops || []).slice(0, 100)) {
+    const created = [];
+    let lastNew = '';
+    const opList = (ops.ops || []).slice(0, 100);
+    for (let opIdx = 0; opIdx < opList.length; opIdx++) {
+      const op = resolveOpRefs(opList[opIdx], created, lastNew);
       const pre = op && op.id && state.data && Array.isArray(state.data.items) ? state.data.items.find(x => x.id === op.id) : null;
       const preGoal = pre ? pre.goal : '';
       const r = applyOp(state, op);
+      if (r && r.ok && r.id) { created[opIdx] = r.id; lastNew = r.id; }
       if (r.ok) {
         applied++;
         // 记账负责会话：优先 op.session/op.owner，其次 ops.d 文件名（约定用会话 id 命名）
@@ -567,8 +590,8 @@ function applyOpsFile(log) {
     }
     writeState(state);
     const result = { at: state.savedAt, rev: state.rev, applied, results };
-    writeFileSync(opsResultPath(), JSON.stringify(result, null, 2));
-    try { mkdirSync(opsResultDir(), { recursive: true }); writeFileSync(jobResultPath(job.name), JSON.stringify(result, null, 2)); } catch (e) {}
+    writeFileSync(opsResultPath(), JSON.stringify(result));
+    try { mkdirSync(opsResultDir(), { recursive: true }); writeFileSync(jobResultPath(job.name), JSON.stringify(result)); } catch (e) {}
     try { rmSync(job.file); } catch (e) {}
     log('applied ' + applied + ' op(s) from ' + job.name + ', rev=' + state.rev);
     if (asks.length) {
