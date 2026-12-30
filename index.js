@@ -11,7 +11,7 @@
  * pipeline-panel.ops-result.json, then deletes. Agents need nothing but
  * file tools — no auth, no HTTP.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { spawn } from 'node:child_process';
@@ -27,6 +27,8 @@ const NOTE_MAX = 500;
 const EDITABLE = ['goal', 'type', 'path', 'input', 'output', 'edge'];
 // 停滞阈值：在途卡超过这么久没有任何动作（推进/回改/记进展/拍板）就在面板和简报里标出来
 const STALL_MIN = 30;
+// 简报里归档卡最多列最近这么多张，其余只报 archivedCount（成品库越大简报也不膨胀）
+const ARCHIVED_MAX = 12;
 
 function storageDir() {
   return join(homedir(), '.dsh', 'storages');
@@ -144,12 +146,15 @@ function buildBrief(state) {
     const asks = (Array.isArray(it.asks) ? it.asks : []).filter(a => a && !a.answer).map(a => {
       const q = { qid: a.qid || '', text: clipText(a.text, 80) };
       if (Array.isArray(a.options) && a.options.length) q.options = a.options.map(o => clipText(o, 30));
+      if (a.lean) q.lean = clipText(a.lean, 80);
+      if (a.progress) q.progress = clipText(a.progress, 80);
       return q;
     });
     if (asks.length) c.asks = asks;
     active.push(c);
   }
-  return { rev: state.rev, savedAt: state.savedAt || null, generatedAt: new Date().toISOString(), stations, active, archived };
+  const archivedCount = archived.length;
+  return { rev: state.rev, savedAt: state.savedAt || null, stations, active, archived: archived.slice(-ARCHIVED_MAX), archivedCount };
 }
 function writeBrief(state) {
   try {
@@ -180,10 +185,14 @@ function applyOp(state, op) {
     if (!op.goal || !String(op.goal).trim()) return { ok: false, error: 'addCard needs goal' };
     const stations = state.stations || DEFAULT_STATIONS;
     const nid = 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const cardType = op.type ? String(op.type).slice(0, 40) : '工具';
+    // accept 留空时套用同类型模板（setTemplate 沉淀的检查项），同类型任务少写一遍
+    const tpl = state.templates && Array.isArray(state.templates[cardType]) ? state.templates[cardType].slice(0, 20) : [];
+    const acceptList = Array.isArray(op.accept) && op.accept.length ? op.accept.map(a => String(a).slice(0, 200)) : tpl.slice();
     const it = {
       id: nid,
       goal: String(op.goal).trim().slice(0, 200),
-      type: op.type ? String(op.type).slice(0, 40) : '工具',
+      type: cardType,
       path: op.path ? String(op.path).slice(0, 200) : '',
       station: stations[0],
       date: new Date().toISOString().slice(0, 10),
@@ -192,7 +201,7 @@ function applyOp(state, op) {
       input: op.input ? String(op.input).slice(0, 500) : '',
       output: op.output ? String(op.output).slice(0, 500) : '',
       edge: op.edge ? String(op.edge).slice(0, 500) : '',
-      accept: Array.isArray(op.accept) ? op.accept.map(a => String(a).slice(0, 200)) : [],
+      accept: acceptList,
       basedOn: op.basedOn ? String(op.basedOn).slice(0, 40) : '',
       doing: op.doing ? String(op.doing).trim().slice(0, 120) : '',
       dependsOn: Array.isArray(op.dependsOn) ? op.dependsOn.map(x => String(x).slice(0, 40)).filter(x => x && x !== nid).slice(0, 10) : [],
@@ -207,6 +216,15 @@ function applyOp(state, op) {
     return { ok: true, id: it.id, station: it.station };
   }
 
+  // 模板沉淀：把提炼出的检查项写进某类型的自检清单（与内置 CONFIG 合并生效）
+  if (kind === 'setTemplate') {
+    const tp = String(op.type || '').trim().slice(0, 40);
+    const arr = Array.isArray(op.checks) ? op.checks : op.items;
+    if (!tp || !Array.isArray(arr)) return { ok: false, error: 'setTemplate needs type and checks/items' };
+    state.templates = state.templates || {};
+    state.templates[tp] = arr.map(x => String(x).trim().slice(0, 200)).filter(Boolean).slice(0, 20);
+    return { ok: true };
+  }
   const it = find();
   if (!it) return { ok: false, error: 'card not found: ' + op.id };
 
@@ -229,7 +247,10 @@ function applyOp(state, op) {
       if (!allTicked) {
         // 例外放行：人填过理由的卡放行一次，放行即清（再拦再放）
         if (it.waive && it.waive.reason) { waived = true; delete it.waive; }
-        else return { ok: false, error: 'evidence gate: unticked acceptance items' };
+        else {
+          const missing = acc.map((t, i) => (it.acceptDone && it.acceptDone[i]) ? null : i + ':' + clipText(t, 26)).filter(Boolean);
+          return { ok: false, error: 'evidence gate: unticked acceptance items (' + missing.join(' | ') + ')' };
+        }
       }
     }
     it.station = to;
@@ -431,15 +452,6 @@ function applyOp(state, op) {
     return { ok: true, station: first };
   }
 
-  // 模板沉淀：把提炼出的检查项写进某类型的自检清单（与内置 CONFIG 合并生效）
-  if (kind === 'setTemplate') {
-    const tp = String(op.type || '').trim().slice(0, 40);
-    const arr = Array.isArray(op.checks) ? op.checks : op.items;
-    if (!tp || !Array.isArray(arr)) return { ok: false, error: 'setTemplate needs type and checks/items' };
-    state.templates = state.templates || {};
-    state.templates[tp] = arr.map(x => String(x).trim().slice(0, 200)).filter(Boolean).slice(0, 20);
-    return { ok: true };
-  }
 
   return { ok: false, error: 'unknown op: ' + kind };
 }
@@ -534,9 +546,11 @@ function applyOpsFile(log) {
   let state = readState() || { rev: 0, savedAt: null, stations: null, data: { items: [], logs: [] } };
   for (const job of jobs) {
     let ops;
+    let bid = '';
     try {
       ops = JSON.parse(readFileSync(job.file, 'utf8'));
       if (Array.isArray(ops)) ops = { ops };
+      bid = ops && typeof ops.bid === 'string' ? ops.bid.slice(0, 64) : '';
     } catch (err) {
       mkdirSync(opsResultDir(), { recursive: true });
       const bad = JSON.stringify({ at: new Date().toISOString(), applied: 0, errors: ['ops file unreadable: ' + err.message] }, null, 2);
@@ -590,6 +604,7 @@ function applyOpsFile(log) {
     }
     writeState(state);
     const result = { at: state.savedAt, rev: state.rev, applied, results };
+    if (bid) result.bid = bid;
     writeFileSync(opsResultPath(), JSON.stringify(result));
     try { mkdirSync(opsResultDir(), { recursive: true }); writeFileSync(jobResultPath(job.name), JSON.stringify(result)); } catch (e) {}
     try { rmSync(job.file); } catch (e) {}
@@ -703,15 +718,41 @@ export function apply(ctx) {
   for (const d of disposers) ctx.on('dispose', d);
   ctx.on('dispose', () => { for (const res of sseClients) { try { res.end(); } catch (e) {} } sseClients.clear(); });
 
-  // AI 指令文件扫描：2s 一轮，dispose 时停
+  // AI 指令文件扫描：ops.d 目录与旧单文件用 fs.watch 即时触发（150ms 防抖），2s 定时兜底，dispose 时全停
   let lastBriefAt = 0;
+  let pendingScan = null;
+  const runScan = () => { try { applyOpsFile(log); } catch (e) { log('ops scan failed: ' + (e && e.message)); } };
+  const scheduleScan = () => {
+    if (pendingScan) return;
+    pendingScan = setTimeout(() => { pendingScan = null; runScan(); }, 150);
+    if (typeof pendingScan.unref === 'function') pendingScan.unref();
+  };
+  const watchers = [];
+  try {
+    mkdirSync(opsDir(), { recursive: true });
+    const wd = watch(opsDir(), (ev, fn) => { if (fn && !/^~/.test(fn) && /\.json$/i.test(fn)) scheduleScan(); });
+    wd.on('error', () => {});
+    if (typeof wd.unref === 'function') wd.unref();
+    watchers.push(wd);
+  } catch (e) {}
+  try {
+    const ws = watch(storageDir(), (ev, fn) => { if (fn === 'pipeline-panel.ops.json') scheduleScan(); });
+    ws.on('error', () => {});
+    if (typeof ws.unref === 'function') ws.unref();
+    watchers.push(ws);
+  } catch (e) {}
   const timer = setInterval(() => {
-    try { applyOpsFile(log); } catch (e) { log('ops scan failed: ' + (e && e.message)); }
+    runScan();
     // brief 里的停滞分钟数不依赖状态写入也会变：每 30s 重算一次，保证读到的 stalled 是新的
     try { if (Date.now() - lastBriefAt > 30000) { const s = readState(); if (s) { writeBrief(s); lastBriefAt = Date.now(); } } } catch (e) {}
   }, 2000);
   if (typeof timer.unref === 'function') timer.unref();
-  ctx.on('dispose', () => clearInterval(timer));
+  ctx.on('dispose', () => {
+    clearInterval(timer);
+    if (pendingScan) { clearTimeout(pendingScan); pendingScan = null; }
+    for (const w of watchers) { try { w.close(); } catch (e) {} }
+    watchers.length = 0;
+  });
 
   log('board state at ' + statePath() + ' | AI ops via ' + opsPath());
 }

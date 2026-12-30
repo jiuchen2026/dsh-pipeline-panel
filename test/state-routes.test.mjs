@@ -244,7 +244,7 @@ await sleep(2600);
 st3 = JSON.parse(readFileSync(stateFile, 'utf8'));
 const bj4 = existsSync(briefFile) ? JSON.parse(readFileSync(briefFile, 'utf8')) : null;
 const bB2 = bj4 ? bj4.active.find(x => x.id === cardB.id) : null;
-check('T23c 前置归档后 B 转为 ready', !!(bB2 && bB2.ready === 1 && !('blockedBy' in bB2)), JSON.stringify(bB2));try { rmSync(opsDir, { recursive: true, force: true }); rmSync(opsResultDir, { recursive: true, force: true }); } catch {}
+check('T23c 前置归档后 B 转为 ready', !!(bB2 && bB2.ready === 1 && !('blockedBy' in bB2)), JSON.stringify(bB2));
 
 // T24 停滞检测：lastMovedAt 超过阈值(STALL_MIN=30)的卡 brief 里带 stalled 分钟数；改一下就清零
 let stNow = JSON.parse(readFileSync(stateFile, 'utf8'));
@@ -294,6 +294,68 @@ writeFileSync(opsFile, JSON.stringify({ ops: [{ op: 'setDoing', id: '$7', text: 
 await sleep(2600);
 const badRes = JSON.parse(readFileSync(join(home, '.dsh', 'storages', 'pipeline-panel.ops-result.json'), 'utf8'));
 check('T25e 无效引用原样报 card not found', !!(badRes && badRes.results && badRes.results[0] && badRes.results[0].ok === false && /card not found/.test(badRes.results[0].error || '')), JSON.stringify(badRes && badRes.results));
+
+// ---- 3.9.0: brief 裁剪/无 generatedAt/asks 带 lean+progress、证据门带未勾项、模板套用、bid、fs.watch ----
+// T26 brief 归档卡只留最近 12 张 + archivedCount
+let stB = JSON.parse(readFileSync(stateFile, 'utf8'));
+for (let i = 0; i < 14; i++) stB.data.items.push({ id: 'arch-cap-' + i, goal: '归档上限测试' + i, station: '归档', done: true, product: { use: '用法' + i } });
+pr = await call('POST', JSON.stringify({ baseRev: stB.rev, data: stB.data, stations: stB.stations }));
+bj = JSON.parse(readFileSync(briefFile, 'utf8'));
+const allArchCount = stB.data.items.filter(x => x.done === true || x.station === '归档').length;
+check('T26 brief archived 截到最近 12 张', bj.archived.length === 12 && bj.archivedCount === allArchCount, 'arch=' + bj.archived.length + ' count=' + bj.archivedCount + ' all=' + allArchCount);
+check('T26a brief 不再带 generatedAt', !('generatedAt' in bj), Object.keys(bj).join(','));
+
+// T26b/c asks 带 lean/progress + bid 回传
+writeFileSync(opsFile, JSON.stringify({ bid: 'b-390', ops: [
+  { op: 'addCard', goal: '带倾向的卡', accept: ['甲', '乙'] },
+  { op: 'ask', id: '$prev', text: '选一个？', options: ['A', 'B'], lean: '倾向 A', progress: '已经推进到一半' },
+] }), 'utf8');
+await sleep(2600);
+const bjAsk = JSON.parse(readFileSync(briefFile, 'utf8'));
+const askCardB = bjAsk.active.find(x => x.goal === '带倾向的卡');
+const askQ = askCardB && askCardB.asks && askCardB.asks[0];
+check('T26b brief 待拍板问题带 lean/progress', !!(askQ && askQ.lean === '倾向 A' && askQ.progress === '已经推进到一半'), JSON.stringify(askQ));
+const resBid = JSON.parse(readFileSync(join(home, '.dsh', 'storages', 'pipeline-panel.ops-result.json'), 'utf8'));
+check('T26c 回执原样回传 bid', resBid.bid === 'b-390' && resBid.applied === 2, JSON.stringify(resBid));
+
+// T26d 证据门回执带未勾项
+writeFileSync(opsFile, JSON.stringify({ ops: [
+  { op: 'addCard', goal: '证据门未勾项测试', accept: ['检查甲', '检查乙'] },
+  { op: 'pushCard', id: '$prev', to: '归档' },
+] }), 'utf8');
+await sleep(2600);
+const resEv = JSON.parse(readFileSync(join(home, '.dsh', 'storages', 'pipeline-panel.ops-result.json'), 'utf8'));
+const evErr = resEv.results[1] && resEv.results[1].error;
+check('T26d 证据门回执列出未勾项', !!(evErr && /evidence gate/.test(evErr) && evErr.includes('检查甲') && evErr.includes('检查乙')), evErr);
+
+// T26e accept 留空时套用同类型模板
+writeFileSync(opsFile, JSON.stringify({ ops: [
+  { op: 'setTemplate', type: '模板测', checks: ['模板项一', '模板项二'] },
+  { op: 'addCard', goal: '模板套用卡', type: '模板测' },
+] }), 'utf8');
+await sleep(2600);
+let stT = JSON.parse(readFileSync(stateFile, 'utf8'));
+const tplCard = stT.data.items.find(x => x.goal === '模板套用卡');
+check('T26e accept 留空时套用同类型模板', !!(tplCard && Array.isArray(tplCard.accept) && tplCard.accept.length === 2 && tplCard.accept[0] === '模板项一' && tplCard.accept[1] === '模板项二'), JSON.stringify(tplCard && tplCard.accept));
+
+// T26f fs.watch 即时应用 ops.d（不等 2s 定时）
+mkdirSync(opsDir, { recursive: true });
+const watchBefore = Date.now();
+writeFileSync(join(opsDir, 'watch-sess.json'), JSON.stringify({ bid: 'watch-bid', ops: [{ op: 'addCard', goal: 'watch 即时卡' }] }), 'utf8');
+let watchOk = false;
+for (let i = 0; i < 32 && !watchOk; i++) {
+  await sleep(50);
+  try {
+    const wj = JSON.parse(readFileSync(stateFile, 'utf8'));
+    watchOk = wj.data.items.some(x => x.goal === 'watch 即时卡');
+  } catch {}
+}
+const watchMs = Date.now() - watchBefore;
+check('T26f fs.watch 即时应用 ops.d（<1.5s）', watchOk && watchMs < 1500, 'ms=' + watchMs);
+const watchResFile = join(opsResultDir, 'watch-sess.json');
+const watchRes = existsSync(watchResFile) ? JSON.parse(readFileSync(watchResFile, 'utf8')) : null;
+check('T26g ops.d 回执同样带 bid', !!(watchRes && watchRes.bid === 'watch-bid' && watchRes.applied === 1), JSON.stringify(watchRes));
+
 
 for (const h of disposeHandlers) h();
 check('T15 dispose 清掉路由', routes.size === 0, 'size=' + routes.size);
