@@ -156,3 +156,8 @@ This plugin is listed on the community index [awesome-dsh-plugin](https://github
 ## License
 
 [MIT](LICENSE)
+
+
+## 反馈 / Feedback
+
+如果这个看板帮你管住了工作台，欢迎顺手点个 ⭐。遇到问题或想提功能，开 [Issue](https://github.com/jiuchen2026/dsh-pipeline-panel/issues) 或 [Discussion](https://github.com/jiuchen2026/dsh-pipeline-panel/discussions) 都行。
