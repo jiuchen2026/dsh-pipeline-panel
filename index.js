@@ -11,7 +11,7 @@
  * pipeline-panel.ops-result.json, then deletes. Agents need nothing but
  * file tools — no auth, no HTTP.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { spawn } from 'node:child_process';
@@ -29,6 +29,27 @@ const EDITABLE = ['goal', 'type', 'path', 'input', 'output', 'edge'];
 const STALL_MIN = 30;
 // 简报里归档卡最多列最近这么多张，其余只报 archivedCount（成品库越大简报也不膨胀）
 const ARCHIVED_MAX = 12;
+// 站名别名：面板把 stations 写成 key（req/draft/…），老卡与 ops 常用中文名；比较前都折算成 key
+const ST_ALIAS = { '需求': 'req', '需求站': 'req', '雏形': 'draft', '雏形站': 'draft', '自测': 'test', '自测站': 'test', '修改': 'fix', '修改站': 'fix', '归档': 'done', '归档站': 'done' };
+function canonStation(s) {
+  const v = String(s == null ? '' : s).trim();
+  return ST_ALIAS[v] || v;
+}
+function stationList(state) {
+  return Array.isArray(state.stations) && state.stations.length ? state.stations : DEFAULT_STATIONS;
+}
+function stationEq(a, b) { return canonStation(a) === canonStation(b); }
+function findStation(state, name) {
+  const c = canonStation(name);
+  return stationList(state).find(x => canonStation(x) === c) || null;
+}
+// 模板两处存法（旧顶层 state.templates 与面板的 data.templates）合成一份，data 里的优先
+function templatesOf(state) {
+  const out = {};
+  if (state && state.templates && typeof state.templates === 'object') Object.assign(out, state.templates);
+  if (state && state.data && state.data.templates && typeof state.data.templates === 'object') Object.assign(out, state.data.templates);
+  return out;
+}
 
 function storageDir() {
   return join(homedir(), '.dsh', 'storages');
@@ -118,7 +139,7 @@ function buildBrief(state) {
   const archived = [];
   for (const it of items) {
     if (!it || typeof it !== 'object') continue;
-    const isArch = it.done === true || it.station === last;
+    const isArch = it.done === true || stationEq(it.station, last);
     if (isArch) {
       const p = { id: it.id || '', goal: clipText(it.goal, 40) };
       if (it.product && it.product.use) p.use = clipText(it.product.use, 80);
@@ -168,7 +189,8 @@ function writeBrief(state) {
 
 function nextStation(stations, cur) {
   const list = Array.isArray(stations) && stations.length ? stations : DEFAULT_STATIONS;
-  const i = list.indexOf(cur);
+  const c = canonStation(cur);
+  const i = list.findIndex(x => canonStation(x) === c);
   return i >= 0 && i < list.length - 1 ? list[i + 1] : null;
 }
 
@@ -183,12 +205,15 @@ function applyOp(state, op) {
 
   if (kind === 'addCard') {
     if (!op.goal || !String(op.goal).trim()) return { ok: false, error: 'addCard needs goal' };
-    const stations = state.stations || DEFAULT_STATIONS;
+    const stations = stationList(state);
     const nid = 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const cardType = op.type ? String(op.type).slice(0, 40) : '工具';
     // accept 留空时套用同类型模板（setTemplate 沉淀的检查项），同类型任务少写一遍
-    const tpl = state.templates && Array.isArray(state.templates[cardType]) ? state.templates[cardType].slice(0, 20) : [];
+    const allTpl = templatesOf(state);
+    const tpl = Array.isArray(allTpl[cardType]) ? allTpl[cardType].slice(0, 20) : [];
     const acceptList = Array.isArray(op.accept) && op.accept.length ? op.accept.map(a => String(a).slice(0, 200)) : tpl.slice();
+    const depList = Array.isArray(op.dependsOn) ? op.dependsOn.map(x => String(x).trim().slice(0, 40)).filter(x => x && x !== nid) : [];
+    for (const did of depList) if (!items.find(x => x.id === did)) return { ok: false, error: 'unknown card: ' + did };
     const it = {
       id: nid,
       goal: String(op.goal).trim().slice(0, 200),
@@ -204,7 +229,7 @@ function applyOp(state, op) {
       accept: acceptList,
       basedOn: op.basedOn ? String(op.basedOn).slice(0, 40) : '',
       doing: op.doing ? String(op.doing).trim().slice(0, 120) : '',
-      dependsOn: Array.isArray(op.dependsOn) ? op.dependsOn.map(x => String(x).slice(0, 40)).filter(x => x && x !== nid).slice(0, 10) : [],
+      dependsOn: [...new Set(depList)].slice(0, 10),
       recurrence: ['daily', 'weekly', 'monthly'].includes(op.recurrence) ? op.recurrence : '',
       unverified: Array.isArray(op.unverified) ? op.unverified.map(x => String(x).slice(0, 200)).slice(0, 10) : [],
       stamps: {},
@@ -221,18 +246,24 @@ function applyOp(state, op) {
     const tp = String(op.type || '').trim().slice(0, 40);
     const arr = Array.isArray(op.checks) ? op.checks : op.items;
     if (!tp || !Array.isArray(arr)) return { ok: false, error: 'setTemplate needs type and checks/items' };
-    state.templates = state.templates || {};
-    state.templates[tp] = arr.map(x => String(x).trim().slice(0, 200)).filter(Boolean).slice(0, 20);
+    if (!data.templates || typeof data.templates !== 'object') data.templates = {};
+    data.templates[tp] = arr.map(x => String(x).trim().slice(0, 200)).filter(Boolean).slice(0, 20);
+    if (state.templates && typeof state.templates === 'object') delete state.templates[tp];
     return { ok: true };
   }
   const it = find();
   if (!it) return { ok: false, error: 'card not found: ' + op.id };
 
   if (kind === 'pushCard') {
-    const to = op.to || nextStation(state.stations, it.station);
-    if (!to) return { ok: false, error: 'already at last station' };
-    const stations = state.stations || DEFAULT_STATIONS;
-    if (!stations.includes(to)) return { ok: false, error: 'unknown station: ' + to };
+    const stations = stationList(state);
+    let to = null;
+    if (op.to) {
+      to = findStation(state, op.to);
+      if (!to) return { ok: false, error: 'unknown station: ' + op.to };
+    } else {
+      to = nextStation(stations, it.station);
+      if (!to) return { ok: false, error: 'already at last station' };
+    }
     // 依赖门：前置卡没归档就不放行，回执里说清在等谁
     const deps = Array.isArray(it.dependsOn) ? it.dependsOn : [];
     const waiting = deps
@@ -254,7 +285,7 @@ function applyOp(state, op) {
       }
     }
     it.station = to;
-    if (isFinal) it.done = true;
+    it.done = !!isFinal;
     it.stamps = it.stamps || {};
     it.stamps[to] = new Date().toISOString();
     it.since = new Date().toISOString();
@@ -302,7 +333,9 @@ function applyOp(state, op) {
   if (kind === 'updateCard') {
     let touched = 0;
     for (const k of EDITABLE) {
-      if (op[k] !== undefined) { it[k] = String(op[k]).slice(0, 500); touched++; }
+      if (op[k] === undefined) continue;
+      if (k === 'goal' && !String(op[k]).trim()) return { ok: false, error: 'goal cannot be empty' };
+      it[k] = String(op[k]).slice(0, 500); touched++;
     }
     return touched ? { ok: true } : { ok: false, error: 'no editable fields in op' };
   }
@@ -322,7 +355,8 @@ function applyOp(state, op) {
 
   // 登记成品：归档卡补一句用法说明，成品库视图靠它讲故事
   if (kind === 'setProduct') {
-    if (it.station !== (state.stations || DEFAULT_STATIONS)[(state.stations || DEFAULT_STATIONS).length - 1])
+    const sts = stationList(state);
+    if (!stationEq(it.station, sts[sts.length - 1]))
       return { ok: false, error: 'setProduct only on archived cards' };
     it.product = { use: String(op.use || '').trim().slice(0, 300), at: new Date().toISOString() };
     return { ok: true };
@@ -342,7 +376,7 @@ function applyOp(state, op) {
 
   // 派生新单：复制归档卡的输入/产物/边界长一张新卡回需求站
   if (kind === 'spawnCard') {
-    const stations = state.stations || DEFAULT_STATIONS;
+    const stations = stationList(state);
     const it2 = {
       id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       goal: op.goal ? String(op.goal).trim().slice(0, 200) : it.goal,
@@ -351,6 +385,7 @@ function applyOp(state, op) {
       station: stations[0],
       date: new Date().toISOString().slice(0, 10),
       since: new Date().toISOString(),
+      lastMovedAt: new Date().toISOString(),
       input: it.input || '',
       output: it.output || '',
       edge: it.edge || '',
@@ -434,14 +469,15 @@ function applyOp(state, op) {
 
   // 返工：归档卡打回第一站重走，验收勾选清空
   if (kind === 'reopen') {
-    const stations = state.stations || DEFAULT_STATIONS;
+    const stations = stationList(state);
     const first = stations[0];
     const last = stations[stations.length - 1];
-    if (it.station !== last) return { ok: false, error: 'reopen only on archived cards' };
+    if (!stationEq(it.station, last)) return { ok: false, error: 'reopen only on archived cards' };
     const now = new Date().toISOString();
     it.station = first;
     it.done = false;
     it.since = now;
+    it.lastMovedAt = now;
     it.stamps = it.stamps || {};
     it.stamps[first] = now;
     it.acceptDone = {};
@@ -539,8 +575,25 @@ function resolveOpRefs(op, created, lastNew) {
   return out;
 }
 
+let damagedNoticed = false;
+/** 状态文件在，但读不出来（截断/损坏）——不能拿空板接着写把整块看板冲掉。 */
+function stateDamaged() {
+  try {
+    if (!existsSync(statePath())) return false;
+    JSON.parse(readFileSync(statePath(), 'utf8'));
+    return false;
+  } catch (e) { return true; }
+}
+function jobOriginalPath(job) {
+  return job.name === 'pipeline-panel.ops.json' ? opsPath() : join(opsDir(), job.name);
+}
 /** 扫描并应用 AI 指令：兼容旧的单文件 ops.json，也支持 ops.d/<会话>.json 每会话独立文件。 */
 function applyOpsFile(log) {
+  if (stateDamaged()) {
+    if (!damagedNoticed) { damagedNoticed = true; log('state file unreadable — ops skipped to avoid wiping the board'); }
+    return;
+  }
+  damagedNoticed = false;
   const jobs = claimOpsJobs();
   if (!jobs.length) return;
   let state = readState() || { rev: 0, savedAt: null, stations: null, data: { items: [], logs: [] } };
@@ -552,6 +605,10 @@ function applyOpsFile(log) {
       if (Array.isArray(ops)) ops = { ops };
       bid = ops && typeof ops.bid === 'string' ? ops.bid.slice(0, 64) : '';
     } catch (err) {
+      // 文件可能还在写：刚改过名的就放回等下一轮，别急着判它坏
+      let age = Infinity;
+      try { age = Date.now() - statSync(job.file).mtimeMs; } catch (e) {}
+      if (age < 1500) { try { renameSync(job.file, jobOriginalPath(job)); } catch (e) {} continue; }
       mkdirSync(opsResultDir(), { recursive: true });
       const bad = JSON.stringify({ at: new Date().toISOString(), applied: 0, errors: ['ops file unreadable: ' + err.message] }, null, 2);
       writeFileSync(opsResultPath(), bad);
@@ -602,7 +659,12 @@ function applyOpsFile(log) {
       data.logs.push(...changes);
       if (data.logs.length > 200) data.logs = data.logs.slice(-200);
     }
-    writeState(state);
+    try { writeState(state); } catch (err) {
+      // 写盘失败：把认领的 job 放回原名，下一轮再试，别让这批指令卡死在 .proc 里
+      try { renameSync(job.file, jobOriginalPath(job)); } catch (e) {}
+      log('state write failed (' + job.name + '): ' + (err && err.message ? err.message : err));
+      continue;
+    }
     const result = { at: state.savedAt, rev: state.rev, applied, results };
     if (bid) result.bid = bid;
     writeFileSync(opsResultPath(), JSON.stringify(result));
@@ -628,10 +690,13 @@ export function apply(ctx) {
 
   async function readBody(req, res, limit) {
     const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
-    const body = Buffer.concat(chunks).toString('utf8');
-    if (body.length > limit) throw new Error('body too large');
-    return JSON.parse(body);
+    let total = 0;
+    for await (const chunk of req) {
+      total += chunk.length;
+      if (total > limit) throw new Error('body too large');
+      chunks.push(chunk);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   }
 
   // 面板状态路由：GET 读，POST/PUT 写——同一个 (exact, path) 只能注册一次，
@@ -643,7 +708,10 @@ export function apply(ctx) {
       try {
         const s = readState();
         if (!s) return json(res, 200, { ok: true, empty: true });
-        json(res, 200, { ok: true, rev: s.rev, savedAt: s.savedAt, stations: s.stations, data: s.data });
+        const tplAll = templatesOf(s);
+        const outData = Object.assign({}, s.data || {});
+        if (Object.keys(tplAll).length) outData.templates = tplAll;
+        json(res, 200, { ok: true, rev: s.rev, savedAt: s.savedAt, stations: s.stations, data: outData });
       } catch (err) { json(res, 500, { ok: false, error: err.message }); }
       return;
     }
@@ -661,7 +729,7 @@ export function apply(ctx) {
         rev: curRev + 1,
         savedAt,
         stations: Array.isArray(body.stations) ? body.stations : (cur && cur.stations) || null,
-        templates: body.templates && typeof body.templates === 'object' ? body.templates : (cur && cur.templates) || null,
+        templates: body.templates && typeof body.templates === 'object' ? body.templates : (body.data && body.data.templates && typeof body.data.templates === 'object' ? null : (cur && cur.templates) || null),
         data: body.data,
       };
       // 面板直接改卡也算「动过」：忽略 lastMovedAt 比前后快照，有变化的卡刷新时间戳

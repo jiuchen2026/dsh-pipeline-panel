@@ -7,29 +7,29 @@
 | 文件 | 用途 |
 |---|---|
 | `pipeline-panel.brief.json` | **给 agent 读的紧凑简报**：`rev, savedAt, stations, active[], archived[], archivedCount`（无 `generatedAt`）。`active` 里每张卡：`id, goal(≤40), station, doing?, owner?, stalled?, ready?, blockedBy?, accept?("已勾/总数"), asks?`（只列未答的 `{qid, text(≤80), options?, lean?(≤80), progress?(≤80)}`）；`stalled` = 超过 30 分钟没推进的已停分钟数（`lastMovedAt` 算起，旧卡回退 `since`/`date`；面板改卡或 ops 成功落卡都会刷新）；`archived` 每张卡只一行：`{id, goal, use?}`（`use` = product.use 截 80 字），只留最近 12 张，总数看 `archivedCount`。不含 logs、notes、tests、spec 长文。 |
-| `pipeline-panel.json` | 看板权威状态：`{ rev, savedAt, stations, templates, data: { items[], logs[] } }`。卡片字段：`id, goal, type, path, input, output, edge, station, accept[], acceptDone{}, asks[], notes[], tests[], questions[], checks{}, stamps{}, since, date, doing, dependsOn[], recurrence, unverified[], basedOn, waives?, product{use,at}, owner, done, ai`。`data.logs` 最近改动（最多 200 条 `{at, op, text}`，问「最近改了什么」时取末尾几条答）。 |
+| `pipeline-panel.json` | 看板权威状态：`{ rev, savedAt, stations, templates, data: { items[], logs[], templates? } }`；卡片模板存 `data.templates`（旧顶层 `templates` 读时并入兜底，面板与 ops 共用一份）。卡片字段：`id, goal, type, path, input, output, edge, station, accept[], acceptDone{}, asks[], notes[], tests[], questions[], checks{}, stamps{}, since, date, doing, dependsOn[], recurrence, unverified[], basedOn, waives?, product{use,at}, owner, done, ai`。`data.logs` 最近改动（最多 200 条 `{at, op, text}`，问「最近改了什么」时取末尾几条答）。 |
 | `pipeline-panel.ops.d/<会话id>.json` | **优先**：每会话独立指令文件，`{ "bid": "可选批号", "ops": [...] }`（`rev` 可省，宿主不校验）；文件名自动记为卡的负责会话 `owner`，也可在 op 里写 `session: "<会话id>"` 覆盖。宿主有目录监视（fs.watch，约 0.15 秒防抖），文件一出现就应用，应用后删文件；另有 2 秒定时兜底。**批内引用**：后续 op 的 `id` / `dependsOn` / `basedOn` 可写 `$0`、`$1`…（本批第 N 条 op 新建的卡 id，按 ops 序号 0 起）或 `$prev`（本批最近一张新建的卡）——建卡、挂进度、推站、登记文件能一批写完，不用等回执。 |
 | `pipeline-panel.ops.json` | 旧版单文件通道（同样 `{ "ops": [...] }`），没有会话 id 时用。 |
 | `pipeline-panel.ops-result.d/<同名文件>` | ops.d 的回执（紧凑 JSON 单行）：`{ at, rev, applied, bid?, results: [{ ok, error?, id?, newId?, qid?, station? ... }] }`；旧通道回执在 `pipeline-panel.ops-result.json`。应用是即时的，回执基本写完就能读到（读不到隔一两秒再读，2 秒兜底扫描）；`unknown op` 表示宿主还是旧版 index.js，让用户重启一次 DSH。 |
 
-站点名用宿主配置的站名（默认 `需求 → 雏形 → 自测 → 修改 → 归档`）或 key（`req/draft/test/fix/done`）；`to` 用 state / brief 里的站点写法。
+站点名 key（`req/draft/test/fix/done`）与中文名（`需求/雏形/自测/修改/归档`）互认，`to` 写哪种都行，回执/状态里按宿主配置的写法落。
 
 ## op 一览
 
 | op | 字段 | 说明 |
 |---|---|---|
-| addCard | `goal`(必填), `type`, `path`, `input`, `output`, `edge`, `accept[]`, `basedOn`, `doing`, `dependsOn[]`, `recurrence`(daily/weekly/monthly), `unverified[]` | 建卡落到第一站；`accept` 验收清单（字符串数组，2–4 条可勾；写法自由，能逐条验证即可，宿主不校验句式）；**留空或省略时套用同类型模板**（`setTemplate` 存下的检查项）；`basedOn` 填某张成品卡的 id；回执 `newId` |
-| pushCard | `id`, `to`(省略=下一站) | 推站；推到最后一站有证据门（验收没全勾会被拒，回执 `evidence gate: unticked acceptance items (0:项文本 | 2:项文本)`，列出未勾项的序号和文字）；依赖门（`dependsOn` 里未归档的卡）拦住时报 `blocked by: ...` |
+| addCard | `goal`(必填), `type`, `path`, `input`, `output`, `edge`, `accept[]`, `basedOn`, `doing`, `dependsOn[]`, `recurrence`(daily/weekly/monthly), `unverified[]` | 建卡落到第一站；`accept` 验收清单（字符串数组，2–4 条可勾；写法自由，能逐条验证即可，宿主不校验句式）；**留空或省略时套用同类型模板**（`setTemplate` 存下的检查项）；`basedOn` 填某张成品卡的 id；`dependsOn` 引用不存在的卡会被拒（`unknown card`）；回执 `newId` |
+| pushCard | `id`, `to`(省略=下一站) | 推站；推到最后一站有证据门（验收没全勾会被拒，回执 `evidence gate: unticked acceptance items (0:项文本 | 2:项文本)`，列出未勾项的序号和文字）；依赖门（`dependsOn` 里未归档的卡）拦住时报 `blocked by: ...`；推到中间站会把 `done` 复位为 false |
 | tickAccept | `id`, `index`, `done`(省略=true) | 勾/取消第 index 条验收（0 起） |
 | setAccept | `id`, `accept[]` | 重写验收清单（旧勾选作废） |
-| updateCard | `id` + `goal/type/path/input/output/edge` 任选 | 改卡内容 |
+| updateCard | `id` + `goal/type/path/input/output/edge` 任选 | 改卡内容（`goal` 不能清空） |
 | setDoing | `id`, `text`(≤120) | 卡上挂一句「正在干什么」；传空串清除 |
 | setDeps | `id`, `dependsOn[]`(卡 id 数组) | 前置依赖：前置卡归档前 pushCard 会被拦 |
 | setUnverified | `id`, `unverified[]`(字符串数组) | 未验证假设清单（拿不准的事写在卡上） |
 | ask | `id`, `text`, `options[]`(≤6 个选项，可省), `lean`(倾向，可省), `progress`(当前推进进度一句话，可省), `qid`(可省) | 待拍板问题：**不猜默认、不停下**——选项、倾向、进度挂到卡上让用户一次答；回执带 `qid`。宿主会弹桌面小窗提醒（Windows） |
 | answer | `id`, `qid` 或 `text`, `answer` | 把用户的拍板写回某条问题（宿主侧回填用） |
 | askUser | `id`, `text`, `def` | 旧名兼容，等价于无选项的 `ask` |
-| setTemplate | `type`(必填), `checks[]`（或 `items[]`） | 把验证过的检查项沉淀成该类型模板（不需要 id；之后 addCard 的 `accept` 留空自动套用） |
+| setTemplate | `type`(必填), `checks[]`（或 `items[]`） | 把验证过的检查项沉淀成该类型模板，写进 `data.templates`（面板与 ops 共用；不需要 id；之后 addCard 的 `accept` 留空自动套用） |
 | note | `id`, `text`(≤500) | 便签：进展、决定 |
 | setProduct | `id`, `use`(≤300 字) | 归档卡登记成品用法（怎么用、代码在哪、注意什么） |
 | testReport | `id`, `text`(≤300 字), `pass`(省略=true) | 往质检记录追加一条：跑了什么、结果如何；挂了写 `pass:false` |

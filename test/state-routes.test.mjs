@@ -357,6 +357,83 @@ const watchRes = existsSync(watchResFile) ? JSON.parse(readFileSync(watchResFile
 check('T26g ops.d 回执同样带 bid', !!(watchRes && watchRes.bid === 'watch-bid' && watchRes.applied === 1), JSON.stringify(watchRes));
 
 
+// ---- 3.10.0: 站名/模板统一、done 复位、损坏 state 保护、入参校验 ----
+
+// T27a 面板 stations=key 时 ops 的中文站名照样认（pushCard to:'归档'）
+let t310_stNow = JSON.parse(readFileSync(stateFile, 'utf8'));
+t310_stNow.data.items.push({ id: 'mix1', goal: '混写站名测试卡', station: 'req', accept: [], done: false, since: new Date().toISOString(), lastMovedAt: new Date().toISOString() });
+await call('POST', JSON.stringify({ baseRev: t310_stNow.rev, stations: ['req', 'draft', 'test', 'fix', 'done'], data: t310_stNow.data }));
+writeFileSync(opsFile, JSON.stringify({ ops: [{ op: 'pushCard', id: 'mix1', to: '归档' }] }), 'utf8');
+await sleep(2600);
+let t310_resMix = JSON.parse(readFileSync(join(home, '.dsh', 'storages', 'pipeline-panel.ops-result.json'), 'utf8'));
+let t310_stMix = JSON.parse(readFileSync(stateFile, 'utf8'));
+let t310_cardMix = t310_stMix.data.items.find(x => x.id === 'mix1');
+check('T27a stations 是 key 时中文 to 被认出', !!(t310_resMix.results[0] && t310_resMix.results[0].ok && t310_cardMix && t310_cardMix.station === 'done' && t310_cardMix.done === true), JSON.stringify({ r: t310_resMix.results[0], st: t310_cardMix && t310_cardMix.station }));
+
+// T27b 旧卡 station 还是中文「归档」时 setProduct/reopen 认它
+t310_stMix = JSON.parse(readFileSync(stateFile, 'utf8'));
+t310_stMix.data.items.push({ id: 'legacy1', goal: '旧中文站卡', station: '归档', accept: [], done: true, since: new Date().toISOString() });
+await call('POST', JSON.stringify({ baseRev: t310_stMix.rev, stations: ['req', 'draft', 'test', 'fix', 'done'], data: t310_stMix.data }));
+writeFileSync(opsFile, JSON.stringify({ ops: [
+  { op: 'setProduct', id: 'legacy1', use: '旧卡用法' },
+  { op: 'reopen', id: 'legacy1' },
+] }), 'utf8');
+await sleep(2600);
+let t310_resLeg = JSON.parse(readFileSync(join(home, '.dsh', 'storages', 'pipeline-panel.ops-result.json'), 'utf8'));
+let t310_stLeg = JSON.parse(readFileSync(stateFile, 'utf8'));
+let t310_cardLeg = t310_stLeg.data.items.find(x => x.id === 'legacy1');
+check('T27b 中文站名旧卡 setProduct/reopen 可用', !!(t310_resLeg.results[0] && t310_resLeg.results[0].ok && t310_resLeg.results[1] && t310_resLeg.results[1].ok && t310_cardLeg && t310_cardLeg.station === 'req' && t310_cardLeg.done === false), JSON.stringify(t310_resLeg.results));
+
+// T27c 归档卡推回中间站 done 复位
+writeFileSync(opsFile, JSON.stringify({ ops: [{ op: 'pushCard', id: 'mix1', to: 'draft' }] }), 'utf8');
+await sleep(2600);
+let t310_stBack = JSON.parse(readFileSync(stateFile, 'utf8'));
+let t310_cardBack = t310_stBack.data.items.find(x => x.id === 'mix1');
+let t310_bjBack = JSON.parse(readFileSync(briefFile, 'utf8'));
+check('T27c 推到中间站 done 落回 false 且回到 active', !!(t310_cardBack && t310_cardBack.station === 'draft' && t310_cardBack.done === false && t310_bjBack.active.some(x => x.id === 'mix1')), JSON.stringify(t310_cardBack && { st: t310_cardBack.station, done: t310_cardBack.done }));
+
+// T27d 顶层 templates 读时合并进 data.templates，面板保存后写进 data.templates，ops addCard 能套
+let t310_stTpl = JSON.parse(readFileSync(stateFile, 'utf8'));
+await call('POST', JSON.stringify({ baseRev: t310_stTpl.rev, stations: ['req', 'draft', 'test', 'fix', 'done'], templates: { '统一模板测': ['模板检查甲'] }, data: { items: t310_stTpl.data.items, logs: [] } }));
+const t310_getTpl = await call('GET');
+check('T27d GET 把顶层 templates 合并进 data.templates', !!(t310_getTpl.json && t310_getTpl.json.ok && t310_getTpl.json.data && t310_getTpl.json.data.templates && t310_getTpl.json.data.templates['统一模板测'] && t310_getTpl.json.data.templates['统一模板测'][0] === '模板检查甲'), JSON.stringify(t310_getTpl.json && t310_getTpl.json.data && t310_getTpl.json.data.templates));
+let t310_stTpl2 = JSON.parse(readFileSync(stateFile, 'utf8'));
+const t310_postTpl2 = await call('POST', JSON.stringify({ baseRev: t310_stTpl2.rev, stations: ['req', 'draft', 'test', 'fix', 'done'], data: Object.assign({}, t310_stTpl2.data, { templates: { '统一模板测': ['模板检查甲', '模板检查乙'] } }) }));
+let t310_stTpl3 = JSON.parse(readFileSync(stateFile, 'utf8'));
+check('T27d2 面板保存模板后写进 data.templates 且不再有顶层 templates', !!(t310_postTpl2.json && t310_postTpl2.json.ok && t310_stTpl3.data.templates && t310_stTpl3.data.templates['统一模板测'].length === 2 && !t310_stTpl3.templates), JSON.stringify({ ok: t310_postTpl2.json && t310_postTpl2.json.ok, t: t310_stTpl3.data.templates, top: t310_stTpl3.templates }));
+writeFileSync(opsFile, JSON.stringify({ ops: [{ op: 'addCard', goal: '模板统一测试卡', type: '统一模板测' }] }), 'utf8');
+await sleep(2600);
+let t310_stTpl4 = JSON.parse(readFileSync(stateFile, 'utf8'));
+let t310_cardTpl = t310_stTpl4.data.items.find(x => x.goal === '模板统一测试卡');
+check('T27d3 ops addCard 能套面板保存的 data.templates', !!(t310_cardTpl && t310_cardTpl.accept && t310_cardTpl.accept.length === 2 && t310_cardTpl.accept[1] === '模板检查乙'), JSON.stringify(t310_cardTpl && t310_cardTpl.accept));
+
+// T27e updateCard goal 不许清空；addCard dependsOn 未知卡被拒
+writeFileSync(opsFile, JSON.stringify({ ops: [
+  { op: 'updateCard', id: 'mix1', goal: '   ' },
+  { op: 'addCard', goal: '依赖不存在卡', dependsOn: ['no-such-card'] },
+] }), 'utf8');
+await sleep(2600);
+let t310_resRe = JSON.parse(readFileSync(join(home, '.dsh', 'storages', 'pipeline-panel.ops-result.json'), 'utf8'));
+check('T27e updateCard 空 goal 拒绝', !!(t310_resRe.results[0] && t310_resRe.results[0].ok === false && /goal/.test(t310_resRe.results[0].error || '')), JSON.stringify(t310_resRe.results[0]));
+check('T27e2 addCard 依赖未知卡拒绝', !!(t310_resRe.results[1] && t310_resRe.results[1].ok === false && /unknown card/.test(t310_resRe.results[1].error || '')), JSON.stringify(t310_resRe.results[1]));
+
+// T27f 超 4MB 的 body 提前判限返回 400
+const t310_big = '{"data":{"items":[]},"pad":"' + 'x'.repeat(4 * 1024 * 1024) + '"}';
+const t310_resBig = await call('POST', t310_big);
+check('T27f 超 4MB 的 body 返回 400', t310_resBig.code === 400, 'code=' + t310_resBig.code);
+
+// T27g 损坏 state 保护：不覆盖、ops 留着；修好后能应用
+const t310_goodState = readFileSync(stateFile, 'utf8');
+writeFileSync(stateFile, '{not valid json', 'utf8');
+writeFileSync(opsFile, JSON.stringify({ ops: [{ op: 'addCard', goal: '损坏期间不应应用' }] }), 'utf8');
+await sleep(2600);
+const t310_afterBad = readFileSync(stateFile, 'utf8');
+check('T27g 状态文件损坏时不被空板覆盖', t310_afterBad === '{not valid json' && existsSync(opsFile), t310_afterBad.slice(0, 20));
+writeFileSync(stateFile, t310_goodState, 'utf8');
+await sleep(2600);
+const t310_stFixed = JSON.parse(readFileSync(stateFile, 'utf8'));
+check('T27g2 状态恢复后 ops 照常应用', t310_stFixed.data.items.some(x => x.goal === '损坏期间不应应用'), 'items=' + t310_stFixed.data.items.length);
+
 for (const h of disposeHandlers) h();
 check('T15 dispose 清掉路由', routes.size === 0, 'size=' + routes.size);
 check('T16 没有 reqlog 探针文件', !existsSync(join(home, '.dsh', 'storages', 'pipeline-panel-req.log')));

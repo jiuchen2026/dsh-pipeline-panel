@@ -390,7 +390,7 @@ window.__ModuleLoader__.load({
             setData(merged);
             saveData(merged);
             toast(t.boardMerged || t.boardSynced);
-            report({ state: 'ok', rev: j.rev, base: baseStr, at: Date.now() });
+            report({ state: 'ok', rev: j.rev, base: JSON.stringify(merged), at: Date.now() });
             return;
           }
           report({ state: 'error', reason: (j && j.error) || 'bad-response', retry: true });
@@ -422,9 +422,9 @@ window.__ModuleLoader__.load({
       const alias = { '需求': 'req', '需求站': 'req', '雏形': 'draft', '雏形站': 'draft', '自测': 'test', '自测站': 'test', '修改': 'fix', '修改站': 'fix', '归档': 'done', '归档站': 'done' };
       return alias[st] || st;
     }
-    function checkPct(it, cfg) {
+    function checkPct(it, cfg, data) {
       if (it.done) return 100;
-      const list = buildChecklist(it, cfg);
+      const list = buildChecklistFull(it, cfg, data);
       const done = list.filter((_, i) => it.checks && it.checks[i]).length;
       return Math.round(done / list.length * 100);
     }
@@ -444,14 +444,17 @@ window.__ModuleLoader__.load({
           else return toast(t.gateBlocked);
         }
       }
+      const movedNow = new Date().toISOString();
       it.station = target.key;
-      if (isFinal) it.done = true;
+      it.done = !!isFinal; // 归档卡拖回中间站时 done 跟着落回 false，不然简报和依赖门还当它已完成
       it.stamps = it.stamps || {};
-      it.stamps[target.key] = new Date().toISOString();
-      it.since = new Date().toISOString(); // 进站时间：停滞提醒按它算
+      it.stamps[target.key] = movedNow;
+      it.since = movedNow; // 进站时间：停滞提醒按它算
+      it.lastMovedAt = movedNow;
       if (isFinal && it.recurrence) {
         // 例行单：归档即克隆下一张回第一站
-        const c = { ...it, id: 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), station: cfg.stations[0].key, date: new Date().toISOString().slice(0, 10), since: new Date().toISOString(), stamps: {}, asks: [], notes: [{ at: new Date().toISOString(), text: t.recurringNote.replace('{r}', it.recurrence).replace('{g}', it.goal) }], ai: false, accept: (it.accept || []).slice() };
+        const nnow = new Date().toISOString();
+        const c = { ...it, id: 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), station: cfg.stations[0].key, date: nnow.slice(0, 10), since: nnow, lastMovedAt: nnow, done: false, stamps: {}, asks: [], notes: [{ at: nnow, text: t.recurringNote.replace('{r}', it.recurrence).replace('{g}', it.goal) }], ai: false, accept: (it.accept || []).slice() };
         delete c.checks; delete c.acceptDone; delete c.questions; delete c.tests; delete c.product; delete c.unverified; delete c.dependsOn; delete c.doing; delete c.waive;
         c.recurrence = it.recurrence;
         it.recurrence = '';
@@ -732,7 +735,7 @@ window.__ModuleLoader__.load({
     /* ---------- 简报视图 ---------- */
     // 顶层定义：组件引用必须稳定，否则面板重渲染（如弹 toast）会把卡片
     // 连同用户正在输入的答案一起卸载重建。
-    function UCard({ it, toast, t, cfg, name, lastKey, stOf, onPass, onReject, onReopen, waitCount }) {
+    function UCard({ it, toast, t, cfg, name, lastKey, stOf, onPass, onReject, onReopen, waitCount, data }) {
       const cardRef = useRef(null);
       // 入场动画状态由 React 管：直接 add('pp-in') 会在 det 翻转重渲染时
       // 被 JSX className 整体重写冲掉，卡片闪回入场前（点开就「缩没」）。
@@ -756,7 +759,7 @@ window.__ModuleLoader__.load({
       const [ansOut, setAnsOut] = useState('');
       const nq = (it.questions || []).length;
       const npend = (it.asks || []).filter(a => a && !a.answer).length;
-      const pct = checkPct(it, cfg);
+      const pct = checkPct(it, cfg, data);
       const st = stOf(it);
       const isArch = !!(st && st.key === lastKey);
       const lp = latestProgress(it);
@@ -907,7 +910,7 @@ window.__ModuleLoader__.load({
       function reopenCard(it) {
         const now = new Date().toISOString();
         const first = cfg.stations[0];
-        it.station = first.key; it.done = false; it.since = now; it.stamps = it.stamps || {}; it.stamps[first.key] = now;
+        it.station = first.key; it.done = false; it.since = now; it.lastMovedAt = now; it.stamps = it.stamps || {}; it.stamps[first.key] = now;
         it.acceptDone = {}; delete it.waive; delete it.doing;
         it.notes = Array.isArray(it.notes) ? it.notes : [];
         it.notes.push({ at: now, text: '用户返工，打回' + first.name });
@@ -1058,7 +1061,7 @@ window.__ModuleLoader__.load({
               typeof sendToSession === 'function' ? h('button', { className: 'pp-btn primary', disabled: sending, onClick: sendReply }, sending ? t.sending : t.sendToAssistant) : null)) : null,
         ]) : null,
         h('div', { className: 'pp-h2' }, t.inProgress),
-        active.length ? active.map(it => h(UCard, { key: it.id, it, toast, t, cfg, name, lastKey, stOf, onPass: passCard, onReject: rejectCard, onReopen: reopenCard, waitCount: waitCountOf(it) }))
+        active.length ? active.map(it => h(UCard, { key: it.id, it, toast, t, cfg, data, name, lastKey, stOf, onPass: passCard, onReject: rejectCard, onReopen: reopenCard, waitCount: waitCountOf(it) }))
           : h('div', { className: 'pp-empty' }, t.noneActive),
         active.length ? (() => {
           const groups = [];
@@ -1082,7 +1085,7 @@ window.__ModuleLoader__.load({
             h('span', { className: 'pp-chev' + (showDone ? ' open' : '') }, '▸'),
             t.shipped + done.length + t.shippedSuffix),
           h('div', { key: 'doneFold', className: 'pp-fold' + (showDone ? ' open' : '') },
-            h('div', { className: 'pp-fold-in' }, done.map(it => h(UCard, { key: it.id, it, toast, t, cfg, name, lastKey, stOf, onPass: passCard, onReject: rejectCard, onReopen: reopenCard, waitCount: waitCountOf(it) })))),
+            h('div', { className: 'pp-fold-in' }, done.map(it => h(UCard, { key: it.id, it, toast, t, cfg, data, name, lastKey, stOf, onPass: passCard, onReject: rejectCard, onReopen: reopenCard, waitCount: waitCountOf(it) })))),
         ] : null,
         h(Timeline, { key: 'tl', data, t }),
       ]);
@@ -1091,7 +1094,7 @@ window.__ModuleLoader__.load({
     /* ---------- 工作台视图 ---------- */
     // KCard / Col 提到 Board 外：组件类型每次渲染重建会让 React 卸载重挂整棵子树，拖拽状态也会丢
     function KCard({ it, openDetail, t, cfg, data }) {
-      const pct = checkPct(it, cfg);
+      const pct = checkPct(it, cfg, data);
       const isArchived = it.done === true || normSt(it.station, cfg) === cfg.stations[cfg.stations.length - 1].key;
       const stall = isArchived ? 0 : stallMinutes(it);
       const deps = Array.isArray(it.dependsOn) ? it.dependsOn : [];
@@ -1213,8 +1216,8 @@ window.__ModuleLoader__.load({
           });
         });
       }
-      const list = buildChecklist(it, cfg);
-      const pct = checkPct(it, cfg);
+      const list = buildChecklistFull(it, cfg, data);
+      const pct = checkPct(it, cfg, data);
       function toggleChk(gi) {
         it.checks = it.checks || {};
         it.checks[gi] = !it.checks[gi];
@@ -1751,7 +1754,7 @@ window.__ModuleLoader__.load({
               if (m && typeof m.rev === 'number' && m.rev > revRef.current && tickRef.current) tickRef.current();
             } catch (e) {}
           };
-          es.onerror = () => { try { es.close(); } catch (e) {} es = null; };
+          es.onerror = () => {}; // 服务端带 retry: 5000，断了让 EventSource 自己重连，别永久关闭
         } catch (e) {}
         return () => { try { if (es) es.close(); } catch (e) {} };
       }, []);

@@ -15,7 +15,7 @@ description: 工具流水线看板（dsh-pipeline-panel）。接活开工、汇�
 回执在 `pipeline-panel.ops-result.d/<会话id>.json`：`{rev, applied, bid?, results:[{ok, error?, newId?, station?, qid?}]}`，带 `bid` 会原样回传。
 - **批内引用**：`id`/`dependsOn`/`basedOn` 写 `$0`、`$1`… 或 `$prev`，一批写完不用等回执。
 - addCard 的 `accept` 留空会套用同类型模板（setTemplate 存下的检查项）；证据门被拒时回执列出未勾项 `index:文本`。
-- 站名用 brief 的站名或 key（req/draft/test/fix/done）。
+- 站名用 brief 的站名或 key（req/draft/test/fix/done）都行，两者互认。
 - 回执里 `unknown op` 说明宿主是旧版，重启 DSH。
 
 常用 op（完整字段见 REFERENCE.md）：addCard（goal、accept[]）、setDoing（id、text）、pushCard（id、to）、note（id、text）、testReport（id、text、pass）、ask（id、text、options[]、lean、progress）、setProduct（id、use）、setFiles（id、files[]）、tickAccept（id、index）。
